@@ -30,6 +30,31 @@ async function main(engine){
   return p
  }
  try{
+ if(engine==='chromium'){
+  const leader=await page('rtc'),visitor=await page('rtc')
+
+  for(const tab of [leader,visitor]){
+   await tab.setViewportSize({width:320,height:820})
+   await tab.click('#btn-collab');await tab.fill('#c-ice','')
+   assert.match(await tab.textContent('#rtcProgress'),/Nicht verbunden/)
+   assert.ok(await tab.isDisabled('#rtcDisconnect'))
+  }
+  await visitor.fill('#rtc-sdp','{}');await visitor.click('#rtc-answer')
+  await visitor.waitForFunction(()=>document.querySelector('#rtcProgress').textContent.includes('vollständige Angebot'))
+  for(let i=0;i<2;i++){
+   await leader.click('#rtc-offer');await leader.waitForFunction(()=>document.querySelector('#rtcProgress').textContent.startsWith('Angebot bereit'))
+   await visitor.fill('#rtc-sdp',await leader.inputValue('#rtc-sdp'))
+   await visitor.click('#rtc-answer');await visitor.waitForFunction(()=>document.querySelector('#rtcProgress').textContent.startsWith('Antwort bereit'))
+   await leader.fill('#rtc-sdp',await visitor.inputValue('#rtc-sdp'));await leader.click('#rtc-accept')
+   for(const tab of [leader,visitor]){
+    await tab.waitForFunction(()=>document.querySelector('#rtcProgress').textContent.startsWith('Nachrichtenkanal offen'))
+    assert.equal(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true)
+   }
+   await leader.click('#rtcDisconnect')
+   for(const tab of [leader,visitor])await tab.waitForFunction(()=>document.querySelector('#rtcProgress').textContent.startsWith('Nicht verbunden'))
+  }
+  await visitor.context().close();await leader.context().close()
+ }
  const p=await page(),click=s=>p.locator(s).click(),fill=(s,v)=>p.locator(s).fill(v),val=s=>p.inputValue(s),txt=s=>p.locator(s).textContent()
  for(const width of [320,390,768,1280]){
   await p.setViewportSize({width,height:860});await p.emulateMedia({colorScheme:width%3?'dark':'light'})

@@ -202,7 +202,7 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
     <button class="btn sm" id="btn-undo" title="Rückgängig">↶</button>
     <button class="btn sm" id="btn-redo" title="Wiederholen">↷</button>
     <button class="btn" id="btn-io">Export / Import</button>
-    <button class="btn" id="btn-collab"><span class="dot" id="collab-dot" style="background:#999"></span>Kollaboration</button>
+    <button class="btn" id="btn-collab"><span class="dot" id="collab-dot" style="background:#999"></span>Zusammenarbeiten</button>
     <button class="btn primary" id="btn-new-task">+ Aufgabe</button>
   </div>
 </header>
@@ -326,14 +326,17 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
     </div>
     <div id="c-status" style="background:var(--bg);border:1px solid var(--edge);border-radius:8px;padding:9px;font-size:13px">BroadcastChannel bereit.</div>
     <div style="border-top:1px solid var(--edge);padding-top:10px">
-      <strong style="font-size:13px">WebRTC DataChannel (STUN/TURN konfigurierbar)</strong>
+      <strong style="font-size:13px">Direktverbindung über WebRTC</strong>
       <input type="text" id="c-ice" aria-label="STUN-Server für die Direktverbindung" class="mono" style="width:100%;margin-top:6px" value='[{"urls":"stun:stun.l.google.com:19302"}]'>
       <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
-        <button class="btn sm" id="rtc-offer">1. Angebot erstellen</button>
-        <button class="btn sm" id="rtc-answer">2. Antwort erstellen</button>
-        <button class="btn sm" id="rtc-accept">3. Antwort übernehmen</button>
+        <p style="flex:1 0 100%;margin:4px 0">Die Leitung gibt das Angebot an den Gast. Der Gast fügt es ein und gibt die Antwort zurück. Die Leitung fügt die Antwort ein. Tauscht die Daten nur vertraulich aus. Der eingetragene STUN-Server wird beim Start kontaktiert. Für lokale Versuche das Serverfeld leeren.</p>
+          <button class="btn sm" id="rtc-offer">1. Leitung · Angebot erstellen</button>
+        <button class="btn sm" id="rtc-answer">2. Gast · Angebot beantworten</button>
+        <button class="btn sm" id="rtc-accept">3. Leitung · Antwort übernehmen</button>
       </div>
-      <textarea id="rtc-sdp" rows="3" class="mono" style="width:100%;margin-top:6px" placeholder="SDP hier einfügen/kopieren …"></textarea>
+      <textarea id="rtc-sdp" rows="3" class="mono" style="width:100%;margin-top:6px" aria-label="Verbindungsdaten einfügen oder kopieren" placeholder="Verbindungsdaten einfügen oder kopieren"></textarea>
+        <p role="status" id="rtcProgress" style="overflow-wrap:anywhere;font-weight:600">Nicht verbunden · Erst ein offener Nachrichtenkanal verbindet beide Seiten.</p>
+        <button type="button" class="btn sm" id="rtcDisconnect" disabled>Direktverbindung beenden</button>
     </div>
     <div style="border-top:1px solid var(--edge);padding-top:10px">
       <button class="btn sm" id="btn-share-url">Komprimierten URL-Snapshot erzeugen</button>
@@ -967,42 +970,115 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
       collabBroadcast({ type: "SYNC_BOARD", payload: state });
     }
   }
-  function makePeer() {
-    if (pc) pc.close();
-    let ice = []; try { ice = JSON.parse($("#c-ice").value); } catch (e) {}
-    pc = new RTCPeerConnection({ iceServers: ice });
-    pc.ondatachannel = e => bindDC(e.channel);
-    return pc;
-  }
   function bindDC(ch) {
     dc = ch;
-    dc.onopen = () => { setCStatus("WebRTC DataChannel verbunden!", true); collabBroadcast({ type: "SYNC_BOARD", payload: state }); };
+    dc.onopen = () => { setCStatus("Direktverbindung aktiv", true); collabBroadcast({ type: "SYNC_BOARD", payload: state }); };
     dc.onmessage = e => onCollabMsg(e.data);dc.onclose=()=>{if(dc===ch)setCStatus("Verbindung beendet",false)};
   }
-  function waitIce(p) {
-    return new Promise(res => {
-      if (p.iceGatheringState === "complete") return res();
-      const fn = () => { if (p.iceGatheringState === "complete") { p.removeEventListener("icegatheringstatechange", fn); res(); } };
-      p.addEventListener("icegatheringstatechange", fn); setTimeout(res, 2500);
-    });
-  }
   $("#c-join").onclick = ()=>{joinRoom();toast(bc?"Lokaler Raum aktiv.":"Lokaler Abgleich nicht verfügbar.")};
-  $("#rtc-offer").onclick = async () => {
-    const p = makePeer(); bindDC(p.createDataChannel("sprint"));
-    await p.setLocalDescription(await p.createOffer()); await waitIce(p);
-    $("#rtc-sdp").value = JSON.stringify(p.localDescription); toast("Offer erzeugt");
-  };
-  $("#rtc-answer").onclick = async () => {
-    try {
-      const p = makePeer(); await p.setRemoteDescription(JSON.parse($("#rtc-sdp").value));
-      await p.setLocalDescription(await p.createAnswer()); await waitIce(p);
-      $("#rtc-sdp").value = JSON.stringify(p.localDescription); toast("Answer erzeugt");
-    } catch (e) { toast("Ungültiges Offer"); }
-  };
-  $("#rtc-accept").onclick = async () => {
-    try { if (!pc) return; await pc.setRemoteDescription(JSON.parse($("#rtc-sdp").value)); toast("Answer übernommen"); }
-    catch (e) { toast("Ungültiges Answer"); }
-  };
+    // The local room and the remote WebRTC channel have separate status indicators.
+    {
+      const field=id=>document.getElementById(id);
+      const create=field("rtc-offer"),respond=field("rtc-answer"),accept=field("rtc-accept");
+      const outgoing=field("rtc-sdp"),incoming=field("rtc-sdp"),disconnect=field("rtcDisconnect");
+      const result=field("rtcProgress"),report=message=>result.textContent=message;
+      const again="Nicht verbunden. Neues Angebot erstellen und die neuen Daten auf beiden Seiten austauschen.";
+      let slowTimer,busy=false;
+      const slow=(peer,instruction)=>{
+        clearTimeout(slowTimer);
+        slowTimer=setTimeout(()=>{
+          if(pc===peer&&dc?.readyState!=="open")report(instruction+" Noch kein offener Kanal. Daten vollständig kopiert? Netzwerk prüfen und bei Bedarf neu beginnen.")
+        },12000)
+      };
+      function closePeer(){
+        clearTimeout(slowTimer);
+        const old=pc;
+        if(old)setCStatus("Direktverbindung beendet",false);
+        pc=null;
+        if(dc){dc.onclose=null;dc.close();dc=null}
+        old?.close();
+        disconnect.disabled=true;
+        const pill=field("p2pStatus")||field("peerStatus");
+        if(pill){pill.hidden=true;pill.classList.add("hidden")}
+
+      }
+      function attachChannel(peer,channel,guest){
+        if(peer!==pc||channel.label!=="sprint"){channel.close();return}
+        bindDC(channel,false);
+        channel.addEventListener("open",()=>{
+          if(peer!==pc)return;
+          clearTimeout(slowTimer);
+          report("Nachrichtenkanal offen · "+(guest?"Gast":"Leitung")+" · verbunden");
+          const pill=field("peerStatus")||field("p2pStatus");
+          if(pill){pill.hidden=false;pill.classList.remove("hidden")}
+        });
+        channel.addEventListener("close",()=>{
+          if(peer===pc){closePeer();report(again)}
+        });
+      }
+      function readRemote(type){
+        try{
+          const remote=JSON.parse(incoming.value.trim());
+          if(remote.type===type&&typeof remote.sdp==="string")return remote
+        }catch{}
+        throw Error(type==="offer"?"Bitte das vollständige Angebot der Leitung einfügen.":"Bitte die vollständige Antwort des Gastes einfügen.")
+      }
+      async function exchange(step){
+        if(busy)return;
+        if(!window.RTCPeerConnection)return report("Nicht verbunden. Dieser Browser unterstützt WebRTC hier nicht.");
+        if(dc?.readyState==="open")return report("Nachrichtenkanal offen. Vor einem neuen Versuch zuerst trennen.");
+        busy=true;
+        try{
+          if(step===3){
+            if(!pc||pc.signalingState!=="have-local-offer")return report("Kein ausstehendes Angebot. Als Leitung mit Schritt 1 beginnen.");
+            const peer=pc;
+            await peer.setRemoteDescription(readRemote("answer"));
+            if(pc!==peer||dc?.readyState==="open")return;
+            const hint="Verbindungsdaten übernommen. Verbindung wird aufgebaut.";
+            report(hint);slow(peer,hint);return
+          }
+          const guest=step===2;
+          const offer=guest?readRemote("offer"):null;
+          const servers=JSON.parse(field("c-ice").value.trim()||"[]");
+          const peer=new RTCPeerConnection({iceServers:servers});
+          closePeer();pc=peer;disconnect.disabled=false;
+          outgoing.value="";
+          if(!guest)incoming.value="";
+          report(guest?"Gast · Antwort wird erstellt …":"Leitung · Angebot wird erstellt …");
+          peer.onconnectionstatechange=()=>{
+            if(peer!==pc)return;
+            if(["failed","closed"].includes(peer.connectionState)){closePeer();report(again)}
+            else if(peer.connectionState==="disconnected")report("Verbindung unterbrochen. Bei Bedarf trennen und neu beginnen.");
+            else if(peer.connectionState==="connected"&&dc?.readyState==="open")report("Nachrichtenkanal offen · verbunden")
+          };
+          if(guest){
+            peer.ondatachannel=e=>attachChannel(peer,e.channel,true);
+            await peer.setRemoteDescription(offer)
+          }else attachChannel(peer,peer.createDataChannel("sprint"),false);
+          await peer.setLocalDescription(guest?await peer.createAnswer():await peer.createOffer());
+          if(peer.iceGatheringState!=="complete")await new Promise(resolve=>{
+            const finish=()=>{clearTimeout(timer);peer.removeEventListener("icegatheringstatechange",check);resolve()};
+            const check=()=>{if(peer.iceGatheringState==="complete")finish()};
+            const timer=setTimeout(finish,3500);
+            peer.addEventListener("icegatheringstatechange",check);check()
+          });
+          if(pc!==peer)return;
+          outgoing.value=JSON.stringify(peer.localDescription);
+          const hint=guest?"Antwort bereit. An die Leitung zurückgeben und auf Schritt 3 warten.":"Angebot bereit. An den Gast geben, dann die Antwort einfügen und Schritt 3 wählen.";
+          report(hint);slow(peer,hint)
+        }catch(error){
+          const message=error.message.startsWith("Bitte ")?error.message:"Verbindungsdaten oder Servereinstellungen ungültig. Bitte Eingaben prüfen und erneut versuchen.";
+          report("Nicht verbunden. "+message)
+        }finally{busy=false}
+      }
+      create.onclick=()=>{ return exchange(1)};
+      respond.onclick=()=>exchange(2);
+      accept.onclick=()=>exchange(3);
+      disconnect.onclick=()=>{
+        closePeer();outgoing.value=incoming.value="";
+        report(again);(create.disabled?respond:create).focus()
+      }
+    }
   $("#btn-share-url").onclick = async () => {
     const bytes = new TextEncoder().encode(JSON.stringify(state));
     let enc = "";
