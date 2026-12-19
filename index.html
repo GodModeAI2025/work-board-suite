@@ -241,7 +241,7 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
             <th data-sort="status"><button class="btn sm" title="Nach Status sortieren">Status ↕</button></th>
             <th data-sort="priority"><button class="btn sm" title="Nach Priorität sortieren">Priorität ↕</button></th>
             <th data-sort="assignee"><button class="btn sm" title="Nach Verantwortlich sortieren">Verantwortlich ↕</button></th>
-            <th data-sort="points"><button class="btn sm" title="Nach SP sortieren">SP ↕</button></th>
+            <th data-sort="points"><button class="btn sm" title="Nach Aufwandspunkten sortieren">Punkte ↕</button></th>
             <th data-sort="dueDate"><button class="btn sm" title="Nach Fällig sortieren">Fällig ↕</button></th>
             <th>Tags</th>
           </tr>
@@ -664,7 +664,7 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
             '<div class="k-card-title">' + esc(t.title) + '</div>' +
             '<div class="k-card-meta">' +
               '<span class="pill prio-' + esc(t.priority) + '">' + esc(t.priority) + '</span>' +
-              '<span>' + esc(t.assignee || "—") + ' · <strong>' + (t.points || 0) + ' SP</strong></span>' +
+              '<span>' + esc(t.assignee || "—") + ' · <strong>' + (t.points || 0) + ' Punkte</strong></span>' +
             '</div>' +
             '<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center">' +
               (t.tags || []).map(g => '<span class="tag">' + esc(g) + '</span>').join("") +
@@ -832,7 +832,7 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
     });
     const maxP = Math.max(1, ...Array.from(map.values()));
     $("#workload-bars").innerHTML = Array.from(map.entries()).sort((a,b) => b[1] - a[1]).map(e =>
-      '<div class="bar-row"><span>' + esc(e[0]) + '</span><div class="bar-track"><div class="bar-fill" style="width:' + ((e[1]/maxP)*100) + '%"></div></div><strong style="text-align:right">' + e[1] + ' SP</strong></div>'
+      '<div class="bar-row"><span>' + esc(e[0]) + '</span><div class="bar-track"><div class="bar-fill" style="width:' + ((e[1]/maxP)*100) + '%"></div></div><strong style="text-align:right">' + e[1] + ' Punkte</strong></div>'
     ).join("");
   }
 
