@@ -382,6 +382,102 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
     }
     try{return JSON.parse(localStorage.getItem(LS_KEY))}catch{return null}
   }
+  // Löschmarken gehören in den Snapshot. Sie enthalten keine Texte oder Anhänge.
+  // Nur eine explizite Wiederherstellung erzeugt eine höhere Generation.
+  const conflictKey="work-board-suite:local-conflicts:v1";
+  let conflicts=[];
+  try{const items=JSON.parse(localStorage.getItem(conflictKey));if(Array.isArray(items))conflicts=items}catch{}
+  function showConflicts(){
+    let btn=document.getElementById("syncConflicts");
+    if(!conflicts.length){btn?.remove();return}
+    if(!btn){
+      btn=document.createElement("button");btn.id="syncConflicts";btn.className="btn";
+      btn.onclick=()=>{
+        const d=document.createElement("dialog"),title=document.createElement("h2"),explain=document.createElement("p");
+        title.textContent="Lokal gesicherte Bearbeitungen";
+        explain.textContent="Diese Einträge wurden gleichzeitig gelöscht und bearbeitet. Sie bleiben aus der gemeinsamen Ansicht entfernt. Die Kopien sind nur in diesem Browser verfügbar.";
+        d.style.padding="18px";d.append(title,explain);
+        for(const entry of conflicts){
+          const details=document.createElement("details"),summary=document.createElement("summary"),pre=document.createElement("pre");
+          summary.textContent=(entry.row.title||entry.row.name||entry.row.id)+" · "+new Date(entry.at).toLocaleString("de-DE");
+          pre.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere";
+          pre.textContent=JSON.stringify(entry.row,null,2);details.append(summary,pre);d.append(details)
+        }
+        const action=(label,fn)=>{const a=document.createElement("button");a.textContent=label;a.className="btn";a.onclick=fn;d.append(a)};
+        action("Kopien als JSON sichern",()=>{
+          const a=document.createElement("a");
+          a.download="work-board-suite-konflikte.json";a.href=URL.createObjectURL(new Blob([JSON.stringify(conflicts,null,2)],{type:"application/json"}));
+          a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+        });
+        action("Lokale Kopien löschen",()=>{
+          if(!confirm("Alle lokalen Konfliktkopien löschen?"))return;
+          try{localStorage.removeItem(conflictKey)}catch{}
+          conflicts=[];showConflicts();d.close()
+        });
+        action("Schließen",()=>d.close());d.onclose=()=>d.remove();document.body.append(d);d.showModal()
+      };
+      (document.querySelector("header")||document.body).append(btn)
+    }
+    btn.textContent="Konfliktkopien ("+conflicts.length+")"
+  }
+  showConflicts();
+  const versionTime=x=>Number(x.updatedAt)||Date.parse(x.updatedAt)||Number(x.createdAt)||0;
+  function keepConflict(scope,row){
+    if(conflicts.some(x=>x.scope===scope&&x.row.id===row.id&&JSON.stringify(x.row)===JSON.stringify(row)))return;
+    conflicts.push({scope,at:Date.now(),row:structuredClone(row)});
+    try{localStorage.setItem(conflictKey,JSON.stringify(conflicts))}catch{
+      alert("Konfliktkopie nur in diesem Tab. Bitte jetzt über „Konfliktkopien“ als JSON sichern.")
+    }
+    showConflicts()
+  }
+  function removal(data,scope,row,removed=true){
+    if(!row)return;
+    const marks=data.removals??=[];
+    const prior=marks.find(x=>x.scope===scope&&x.id===row.id);
+    const op={scope,id:row.id,seq:(prior?.seq||0)+1,op:uid(),removed,seen:versionTime(row)};
+    if(prior)Object.assign(prior,op);else marks.push(op)
+  }
+  function recordChanges(before,after,scopes){
+    after.removals=structuredClone(before.removals||[]);
+    for(const scope of scopes){
+      const ids=new Set(after[scope].map(x=>x.id));
+      for(const row of before[scope])if(!ids.has(row.id))removal(after,scope,row);
+      for(const mark of after.removals){
+        if(mark.scope===scope&&mark.removed&&ids.has(mark.id))removal(after,scope,after[scope].find(x=>x.id===mark.id),false)
+      }
+    }
+  }
+  function applyRemovals(local,remote,scopes){
+    const ops=new Map(),key=(s,id)=>s+"/"+id;
+    let count=0;
+    for(const source of [local,remote]){
+      for(const m of Array.isArray(source?.removals)?source.removals:[]){
+        if(!m||!scopes.includes(m.scope)||typeof m.id!=="string"||!Number.isSafeInteger(m.seq)||m.seq<1||
+          typeof m.op!=="string"||typeof m.removed!=="boolean"||!Number.isFinite(m.seen))continue;
+        const id=key(m.scope,m.id),old=ops.get(id);
+        if(!old||m.seq>old.seq||m.seq===old.seq&&(m.removed!==old.removed?m.removed:m.op>old.op)){
+          ops.set(id,{scope:m.scope,id:m.id,seq:m.seq,removed:m.removed,op:m.op,seen:m.seen});
+          if(source===remote)count++
+        }
+      }
+    }
+    const marks=Array.from(ops.values());
+    const filter=data=>{
+      const copy={...data,removals:marks};
+      for(const scope of scopes)if(Array.isArray(copy[scope])){
+        copy[scope]=copy[scope].filter(row=>{
+          const mark=ops.get(key(scope,row?.id));
+          if(!mark?.removed)return true;
+          if(data===local){count++;if(versionTime(row)>mark.seen)keepConflict(scope,row)}
+          return false
+        })
+      }
+      return copy
+    };
+    const ours=filter(local),theirs=filter(remote);
+    return {ours,theirs,count}
+  }
+
     let writeFailed=false;
     function writeResult(ok){
       writeFailed=!ok;
@@ -469,6 +565,7 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
     record(state);const prev=clone(state);fn(state);
     const msg=constraint(state);
     if(msg){state=prev;renderAll();toast(msg);return false}
+    recordChanges(prev,state,["tasks"]);
     record(state);
     if (broadcast === undefined) broadcast = true;
     undoStack.push(prev);
@@ -482,20 +579,24 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
 
   function mergeBoard(incoming) {
     if (!incoming || !Array.isArray(incoming.tasks)) return 0;
-    let changed = 0;
-    const map = new Map(state.tasks.map(t => [t.id, t]));
+    const sync=applyRemovals(state,incoming,["tasks"]);
+    incoming=sync.theirs;let changed=sync.count;
+    const map = new Map(sync.ours.tasks.map(t => [t.id, t]));
     for (const t of incoming.tasks) {
       const cur = map.get(t.id);
       if (!cur || (t.updatedAt || 0) > (cur.updatedAt || 0)) { map.set(t.id, t); changed++; }
     }
-    const next={...state,tasks:Array.from(map.values())};
+    const next={...sync.ours,tasks:Array.from(map.values())};
+    for(const t of next.tasks)if(t.dependsOn&&!map.has(t.dependsOn)&&next.removals.some(m=>m.removed&&m.id===t.dependsOn)){
+      keepConflict("tasks",t);t.dependsOn=""
+    }
     if (Array.isArray(incoming.columns)) {
       const cmap = new Map(state.columns.map(c => [c.id, c]));
       incoming.columns.forEach(c => { if (!cmap.has(c.id)||(c.modified||0)>(cmap.get(c.id).modified||0)){ cmap.set(c.id, c);changed++ } });
       next.columns = Array.from(cmap.values());
     }
     const msg=constraint(next);if(msg){toast(msg);return 0}
-    if (changed) { record(state);state=next;record(state);saveState(state); renderAll(); }
+    if (changed) { undoStack=[];redoStack=[];record(state);state=next;record(state);saveState(state); renderAll(); }
     return changed;
   }
 
@@ -736,6 +837,7 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
       if (editingTaskId) {
         const idx = s.tasks.findIndex(x => x.id === editingTaskId);
         if (idx >= 0) s.tasks[idx] = { ...s.tasks[idx], ...data };
+        else keepConflict("tasks",{id:editingTaskId,...data});
       } else {
         s.tasks.push({ id: uid(), ...data });
       }
@@ -746,7 +848,7 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
   $("#t-delete").onclick = () => {
     if (!editingTaskId) return;
     const id = editingTaskId;
-    commit(s => { s.tasks = s.tasks.filter(x => x.id !== id); });
+    if(!commit(s => { s.tasks = s.tasks.filter(x => x.id !== id); }))return;
     $("#dlg-task").close();
     toast("Aufgabe gelöscht");
   };
@@ -771,8 +873,12 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
       commit(s => s.columns.push({ id: id, title: title.trim(), wipLimit: 0 }));
     }
   };
-  $("#btn-undo").onclick = () => { if (!undoStack.length) return; redoStack.push(clone(state)); state = undoStack.pop(); saveState(state); renderAll(); toast("Rückgängig"); };
-  $("#btn-redo").onclick = () => { if (!redoStack.length) return; undoStack.push(clone(state)); state = redoStack.pop(); saveState(state); renderAll(); toast("Wiederholt"); };
+  $("#btn-undo").onclick = () => { if (!undoStack.length) return; redoStack.push(clone(state)); const next=undoStack.pop();
+    recordChanges(state,next,["tasks"]);state=next;
+    saveState(state);renderAll();collabBroadcast({type:"SYNC_BOARD",payload:state}); toast("Rückgängig"); };
+  $("#btn-redo").onclick = () => { if (!redoStack.length) return; undoStack.push(clone(state)); const next=redoStack.pop();
+    recordChanges(state,next,["tasks"]);state=next;
+    saveState(state);renderAll();collabBroadcast({type:"SYNC_BOARD",payload:state}); toast("Wiederholt"); };
   $("#btn-io").onclick = () => $("#dlg-io").showModal();
   $("#btn-collab").onclick = () => $("#dlg-collab").showModal();
 
@@ -917,7 +1023,12 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
   (() => {
     const register=(name,description,execute,schema={},readOnlyHint=true)=>{
       const inputSchema={type:'object',properties:schema,additionalProperties:false,required:Object.keys(schema)};
-      const props={description,inputSchema,annotations:{readOnlyHint}};
+      const fields={"get_sprint_summary": ["tasks", "columns"], "create_task": ["requested"]}[name];
+      const properties=Object.fromEntries(fields.map(key=>[key,
+        ["requested","valid"].includes(key)?{type:"boolean"}:{type:"integer",minimum:0}
+      ]));
+      const outputSchema={type:"object",properties,required:fields,additionalProperties:false};
+      const props={description,inputSchema,outputSchema,annotations:{readOnlyHint}};
       try {
         const registered=typeof window.toolManager?.registerTool==='function'
           ? window.toolManager.registerTool({name,naturalLanguageProperties:{...props,title:description},execute})
