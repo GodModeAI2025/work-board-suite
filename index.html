@@ -512,19 +512,24 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
       return false
     }
     window.addEventListener("beforeunload",e=>{if(writeFailed){e.preventDefault();e.returnValue=""}});
+  const writerId=uid();
   function saveState(st){
-
-    const data={...st,storedAt:Date.now()};
-    let mirrored=false;
-    try{localStorage.setItem(LS_KEY,JSON.stringify(data));mirrored=true}catch{}
-    if(idb)try{
-      const tx=idb.transaction("kv","readwrite");
-      tx.objectStore("kv").put(data,"board");
-      tx.oncomplete=()=>writeResult(true);
-      tx.onabort=()=>writeResult(mirrored);
-      return
-    }catch{}
-    writeResult(mirrored)
+    const mirror=value=>{
+      try{localStorage.setItem(LS_KEY,JSON.stringify(value));return true}catch{return false}
+    };
+    if(!idb){writeResult(mirror(st));return}
+    let snapshot;
+    try{
+      const tx=idb.transaction("kv","readwrite"),store=tx.objectStore("kv");
+      store.get("board").onsuccess=e=>{
+        const latest=e.target.result;
+        if(latest&&latest.writer!==writerId)mergeBoard(latest,false);
+        snapshot=structuredClone({...state,writer:writerId,storedAt:Math.max(Date.now(),(latest?.storedAt||0)+1)});
+        store.put(snapshot,"board")
+      };
+      tx.oncomplete=()=>{mirror(snapshot);writeResult(true)};
+      tx.onabort=()=>writeResult(mirror(st))
+    }catch{writeResult(mirror(st))}
   }
 
   function makeDemoState() {
@@ -579,11 +584,11 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
     const list=s.history??=[],prev=list.at(-1);
     if(!prev||prev.total!==total||prev.left!==left)list.push({at:Math.max(Date.now(),(prev?.at||0)+1),total,left})
   }
-  function commit(fn, broadcast) {
+  function commit(fn, broadcast,source,forced) {
     record(state);const prev=clone(state);fn(state);
     const msg=constraint(state);
     if(msg){state=prev;renderAll();toast(msg);return false}
-    recordChanges(prev,state,["tasks"]);
+    recordFields(prev,state,source,forced);recordChanges(prev,state,["tasks"]);
     record(state);
     if (broadcast === undefined) broadcast = true;
     undoStack.push(prev);
@@ -595,14 +600,18 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
     return true;
   }
 
-  function mergeBoard(incoming) {
+  function mergeBoard(incoming,write=true) {
     if (!incoming || !Array.isArray(incoming.tasks)) return 0;
     const sync=applyRemovals(state,incoming,["tasks"]);
     incoming=sync.theirs;let changed=sync.count;
     const map = new Map(sync.ours.tasks.map(t => [t.id, t]));
     for (const t of incoming.tasks) {
       const cur = map.get(t.id);
-      if (!cur || (t.updatedAt || 0) > (cur.updatedAt || 0)) { map.set(t.id, t); changed++; }
+      if(!cur){map.set(t.id,t);changed++;continue}
+      const wins=(t.updatedAt||0)>(cur.updatedAt||0);
+      const next=structuredClone(wins?t:cur);
+      reconcileFields(next,wins?cur:t);
+      if(!fieldEqual(next,cur)){map.set(t.id,next);changed++}
     }
     const next={...sync.ours,tasks:Array.from(map.values())};
     for(const t of next.tasks)if(t.dependsOn&&!map.has(t.dependsOn)&&next.removals.some(m=>m.removed&&m.id===t.dependsOn)){
@@ -622,7 +631,7 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
     }
     next.history=[...history.values()].sort((a,b)=>a.at-b.at||a.total-b.total||a.left-b.left);
     if(JSON.stringify(next.history)!==JSON.stringify(state.history||[]))changed++;
-    if (changed) { undoStack=[];redoStack=[];state=next;record(state);saveState(state); renderAll(); }
+    if (changed) { undoStack=[];redoStack=[];state=next;record(state);if(write)saveState(state);renderAll(); }
     return changed;
   }
 
@@ -656,7 +665,7 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
       return '<div class="k-col ' + (over ? "wip-over" : "") + '" data-col="' + esc(col.id) + '">' +
         '<div class="k-head"><span>' + esc(col.title) + '</span>' +
         '<span style="display:flex;gap:5px;align-items:center">' +
-          '<button class="btn sm" data-wip-col="' + esc(col.id) + '" aria-label="WIP-Limit ändern · '+esc(col.title)+'" title="Maximale Zahl gleichzeitiger Aufgaben ändern">WIP</button>' +
+          '<button class="btn sm" data-wip-col="' + esc(col.id) + '" aria-label="Aufgabenlimit ändern · '+esc(col.title)+'" title="Maximale Zahl gleichzeitiger Aufgaben ändern">Aufgabenlimit</button>' +
           '<span class="wip-badge ' + (over ? "over" : "") + '">' + wipTxt + '</span>' +
         '</span></div>' +
         items.map(t =>
@@ -840,6 +849,7 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
   function openTaskModal(id) {
     editingTaskId = id;
     const t = id ? state.tasks.find(x => x.id === id) : null;
+    openedRecord=structuredClone(t);
     $("#t-modal-title").textContent = t ? "Aufgabe bearbeiten" : "Neue Aufgabe anlegen";
     $("#t-delete").style.display = t ? "" : "none";
     $("#t-status").innerHTML = state.columns.map(c => '<option value="' + esc(c.id) + '">' + esc(c.title) + '</option>').join("");
@@ -871,21 +881,26 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
       tags: $("#t-tags").value.split(",").map(x => x.trim()).filter(Boolean),
       updatedAt: Date.now()
     };
+    if(editingTaskId&&!state.tasks.some(x=>x.id===editingTaskId)){
+      if(!confirm("Aufgabe gelöscht. Entwurf als neue Aufgabe sichern?"))return;
+      editingTaskId=null;openedRecord=null
+    }
     if(!commit(s => {
       if (editingTaskId) {
         const idx = s.tasks.findIndex(x => x.id === editingTaskId);
-        if (idx >= 0) s.tasks[idx] = { ...s.tasks[idx], ...data };
+        if (idx >= 0) s.tasks[idx] = { ...s.tasks[idx], ...changedValues(data,openedRecord,s.tasks[idx]) };
         else keepConflict("tasks",{id:editingTaskId,...data});
       } else {
         s.tasks.push({ id: uid(), ...data });
       }
-    }))return;
+    },true,openedRecord))return;
     $("#dlg-task").close();
     toast("Aufgabe gespeichert");
   };
   $("#t-delete").onclick = () => {
     if (!editingTaskId) return;
     const id = editingTaskId;
+    if(!confirm("Aufgabe „"+openedRecord.title+"“ löschen?"))return;
     if(!commit(s => { s.tasks = s.tasks.filter(x => x.id !== id); }))return;
     $("#dlg-task").close();
     toast("Aufgabe gelöscht");
@@ -912,10 +927,10 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
     }
   };
   $("#btn-undo").onclick = () => { if(!undoStack.length)return toast("Keine Änderung zum Rückgängigmachen."); redoStack.push(clone(state)); const next=undoStack.pop();
-    recordChanges(state,next,["tasks"]);state=next;
+    recordFields(state,next);recordChanges(state,next,["tasks"]);state=next;
     saveState(state);renderAll();collabBroadcast({type:"SYNC_BOARD",payload:state}); toast("Rückgängig"); };
   $("#btn-redo").onclick = () => { if(!redoStack.length)return toast("Keine Änderung zum Wiederholen."); undoStack.push(clone(state)); const next=redoStack.pop();
-    recordChanges(state,next,["tasks"]);state=next;
+    recordFields(state,next);recordChanges(state,next,["tasks"]);state=next;
     saveState(state);renderAll();collabBroadcast({type:"SYNC_BOARD",payload:state}); toast("Wiederholt"); };
   $("#btn-io").onclick = () => $("#dlg-io").showModal();
   $("#btn-collab").onclick = () => $("#dlg-collab").showModal();
@@ -1097,7 +1112,77 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
     try { await navigator.clipboard.writeText(url); toast("Link kopiert"); } catch (e) { toast("Link erzeugt"); }
   };
 
+  const revisionLabels={"title": "Titel", "description": "Beschreibung", "status": "Status", "priority": "Priorität", "assignee": "Verantwortung", "startDate": "Beginn", "dueDate": "Ende", "points": "Aufwand", "tags": "Stichwörter", "dependsOn": "Vorgänger"};
+  const fieldEqual=(a,b)=>JSON.stringify(a??"")===JSON.stringify(b??"");
+  let openedRecord=null;
+  function choices(row,key){
+    const ops=(row?.changes||[]).filter(op=>op.key===key);
+    const replaced=new Set(ops.flatMap(op=>op.parents));
+    return ops.filter(op=>!replaced.has(op.id))
+  }
+  function reconcileFields(target,other){
+    const all=new Map();
+    for(const entry of [...(target.changes||[]),...(other.changes||[])]){
+      const {key,id,value,parents}=entry;
+      if(!Object.hasOwn(revisionLabels,key)||typeof id!=="string"||!Array.isArray(parents)||!parents.every(x=>typeof x==="string"))continue;
+      if(key==="tags"?!Array.isArray(value)||!value.every(t=>typeof t==="string"):key==="points"?!Number.isFinite(value):typeof value!=="string")continue;
+      all.set(id,{key,id,value,parents})
+    }
+    if(!all.size)return;
+    target.changes=[...all.values()].sort((a,b)=>a.id.localeCompare(b.id));
+    for(const key of Object.keys(revisionLabels)){
+      const selected=choices(target,key).at(-1);
+      if(selected)target[key]=structuredClone(selected.value)
+    }
+  }
+  function recordFields(before,after,source,forced){
+    for(const row of after.tasks){
+      const prev=before.tasks.find(x=>x.id===row.id);
+      if(!prev)continue;
+      const base=source?.id===row.id?source:prev;
+      const log=[];
+      for(const key of Object.keys(revisionLabels)){
+        if(fieldEqual(prev[key],row[key])&&!(source?.id===row.id&&forced===key))continue;
+        log.push({key,id:uid(),parents:choices(base,key).map(op=>op.id),value:structuredClone(row[key]??"")})
+      }
+      if(log.length){
+        row.changes=prev.changes||[];
+        reconcileFields(row,{changes:log});
+        row.updatedAt=Math.max(row.updatedAt||0,(prev.updatedAt||0)+1,Date.now())
+      }
+    }
+  }
+  function changedValues(data,base,current){
+    if(!base||!current)return data;
+    const edited={};
+    for(const key of Object.keys(data))if(!fieldEqual(data[key],base[key]))edited[key]=data[key];
+    return edited
+  }
+  function renderDisputes(){
+    let box=document.getElementById("disputes");
+    if(!box){
+      box=document.createElement("section");box.className="card";box.id="disputes";box.setAttribute("aria-label","Parallele Eingaben");
+      document.querySelector("main").prepend(box)
+    }
+    box.replaceChildren();
+    for(const row of state.tasks)for(const key of Object.keys(revisionLabels)){
+      const ops=choices(row,key);
+      if(new Set(ops.map(o=>JSON.stringify(o.value))).size<2)continue;
+      const label=document.createElement("p");
+      label.textContent="Konflikt bei „"+row.title+"“ · "+revisionLabels[key]+". Welche Fassung übernehmen?";
+      box.append(label);
+      for(const op of ops){
+        const b=document.createElement("button");b.type="button";b.className="btn";b.dataset.resolve=key;
+        b.style.cssText="max-width:100%;height:auto;white-space:pre-wrap;overflow-wrap:anywhere";
+        b.textContent="Übernehmen · "+(String(op.value)||"Leerer Wert");
+        b.onclick=()=>commit(s=>{s.tasks.find(x=>x.id===row.id)[key]=op.value},true,row,key);
+        box.append(b)
+      }
+    }
+    box.hidden=!box.childElementCount
+  }
   function renderAll() {
+    renderDisputes();
     refreshFilterOptions();
     renderKanban();
     renderList();

@@ -189,6 +189,18 @@ async function main(engine){
   if(network==='rtc')await connect()
   await host.evaluate(()=>testApi.commit(s=>s.history.unshift({at:1555555555,total:20,left:15})))
   await guest.waitForFunction(()=>testApi.state.history?.some(r=>r.at===1555555555))
+  const editRow=t=>t.evaluate(()=>testApi.openTaskModal('t1'))
+  const checkBoth=t=>t.waitForFunction(()=>testApi.state.tasks.some(r=>r.id==='t1'&&r.title==='Gemeinsamer Titel'&&r.description==='Neuer Inhalt'))
+  for(const t of [host,guest])await editRow(t)
+  await host.fill('#t-title','Gemeinsamer Titel');await host.click('#t-save')
+  await guest.waitForFunction(()=>testApi.state.tasks.some(r=>r.id==='t1'&&r.title==='Gemeinsamer Titel'))
+  await guest.fill('#t-desc','Neuer Inhalt');await guest.click('#t-save')
+  for(const t of [host,guest]){await checkBoth(t);await editRow(t)}
+  await host.fill('#t-title','Links');await guest.fill('#t-title','Rechts')
+  await host.click('#t-save');await guest.click('#t-save')
+  for(const t of [host,guest])await t.waitForSelector('[data-resolve=title]')
+  await host.locator('[data-resolve=title]').filter({hasText:'Links'}).click()
+  for(const t of [host,guest])await t.waitForFunction(()=>testApi.state.tasks.some(r=>r.id==='t1'&&r.title==='Links'&&r.description==='Neuer Inhalt')&&!document.querySelector('[data-resolve=title]'))
   const write=(tab,id)=>tab.evaluate(id=>{
     const fn=s=>{
       const list=s.tasks
