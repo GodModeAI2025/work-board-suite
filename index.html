@@ -165,6 +165,17 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
     @media (prefers-reduced-transparency:reduce),(prefers-contrast:more){body>header,header.topbar,dialog{background:var(--surface)!important;backdrop-filter:none!important}dialog::backdrop{background:#15121f}}
     @media (prefers-contrast:more){:root{--edge:currentColor;--sub:var(--ink)}button,input,textarea,select{border:1px solid currentColor!important}}
     @media print{dialog{overflow:visible;max-height:none;max-width:none}}
+
+@media screen{
+ table{overflow-wrap:normal;word-break:normal}
+ table:not(.sheet-grid){min-width:max-content}
+ .card:has(table){overflow-x:auto}
+}
+@media screen and (max-width:1070px){
+ header.topbar{position:static;flex-wrap:wrap}
+ header.topbar .nav{flex:1 0 100%;width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+ header.topbar .nav button{line-height:1.2;padding:6px;min-width:0;overflow-wrap:normal;hyphens:auto}
+}
 </style>
 </head>
 <body>

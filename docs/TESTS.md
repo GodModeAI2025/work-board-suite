@@ -20,3 +20,9 @@
 Überfüllte Spalten und zyklische Vorgänger werden abgewiesen. Die Kurve zeigt gespeicherte Änderungen des Arbeitsumfangs in ihrer Reihenfolge. Alte Projekte beginnen ohne rekonstruierte Historie.
 
 Mit Node.js und Playwright, installierten Browsern Chromium und WebKit, node tests/verify.cjs im Projektordner ausführen. Die Prüfung verwendet eine temporäre Kopie mit lokalem Testzugriff, getrennte Browserkontexte und synthetische Daten. Die WebMCP-Profile werden durch Testdoubles bereitgestellt. Der Chromium-Test koppelt zwei isolierte Browserkontexte per WebRTC ohne externe ICE-Server. Die Prüfung ersetzt keine Abnahme auf physischen Geräten.
+
+## Navigation auf schmalen Bildschirmen aufteilen
+
+Die vier Hauptansichten nutzen auf schmalen Geräten zwei Spalten. Die Aufgabenliste lässt sich horizontal durchgehen.
+
+Mit Node.js und Playwright, installierten Browsern Chromium und WebKit, node tests/verify.cjs im Projektordner ausführen. Die Prüfung verwendet eine temporäre Kopie mit lokalem Testzugriff, getrennte Browserkontexte und synthetische Daten. Die Prüfung ersetzt keine Abnahme auf physischen Geräten.
