@@ -8,6 +8,8 @@ Die Spaltenlimits gelten für Liste, Dialog und Karten. Die Zeitachse zeigt Umfa
 
 Die Liste benennt die Punkte und ihre Sortierung. Die Eingabetaste sortiert die Aufgaben und aktualisiert die Richtung.
 
+Der Aufgabendialog erhält parallele Änderungen, prüft das Aufgabenlimit und kennzeichnet widersprüchliche Fassungen.
+
 ## Lokal öffnen
 
 Die Datei `index.html` herunterladen und direkt in einem aktuellen Browser öffnen. Für den Start wird kein Server benötigt. Die Browserdaten hängen vom Profil und vom Speicherort ab. Dateistart und Website können getrennte Bestände haben. Vor einem Browserwechsel wichtige Daten separat sichern.
