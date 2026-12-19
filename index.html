@@ -176,7 +176,13 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
  header.topbar .nav{flex:1 0 100%;width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
  header.topbar .nav button{line-height:1.2;padding:6px;min-width:0;overflow-wrap:normal;hyphens:auto}
 }
-</style>
+
+    button:disabled{cursor:not-allowed}
+    dialog [role=status].dialog-notice{display:block;position:sticky;top:0;z-index:5;overflow-wrap:anywhere;padding:10px 14px;background:#302651;color:#fff}
+    summary{cursor:pointer;min-height:44px;padding-block:10px}
+    @media(pointer:coarse),(max-width:620px){button:not([data-fid]){min-height:44px}}
+
+  </style>
 </head>
 <body>
 <header class="topbar">
@@ -206,13 +212,13 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
   <div class="toolbar">
     <div class="toolbar-group">
       <input type="search" id="f-search" placeholder="Aufgaben, Tags oder Personen suchen …" style="min-width:250px">
-      <select id="f-prio">
+      <select id="f-prio" aria-label="Nach Priorität filtern">
         <option value="">Alle Prioritäten</option>
         <option value="hoch">Hoch</option>
         <option value="mittel">Mittel</option>
         <option value="niedrig">Niedrig</option>
       </select>
-      <select id="f-assignee"><option value="">Alle Personen</option></select>
+      <select id="f-assignee" aria-label="Nach Zuständigkeit filtern"><option value="">Alle Personen</option></select>
     </div>
     <div class="toolbar-group">
       <button class="btn sm" id="btn-add-col">+ Spalte</button>
@@ -231,12 +237,12 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
       <table>
         <thead>
           <tr>
-            <th data-sort="title">Aufgabe ↕</th>
-            <th data-sort="status">Status ↕</th>
-            <th data-sort="priority">Priorität ↕</th>
-            <th data-sort="assignee">Verantwortlich ↕</th>
-            <th data-sort="points">SP ↕</th>
-            <th data-sort="dueDate">Fällig ↕</th>
+            <th data-sort="title"><button class="btn sm" title="Nach Aufgabe sortieren">Aufgabe ↕</button></th>
+            <th data-sort="status"><button class="btn sm" title="Nach Status sortieren">Status ↕</button></th>
+            <th data-sort="priority"><button class="btn sm" title="Nach Priorität sortieren">Priorität ↕</button></th>
+            <th data-sort="assignee"><button class="btn sm" title="Nach Verantwortlich sortieren">Verantwortlich ↕</button></th>
+            <th data-sort="points"><button class="btn sm" title="Nach SP sortieren">SP ↕</button></th>
+            <th data-sort="dueDate"><button class="btn sm" title="Nach Fällig sortieren">Fällig ↕</button></th>
             <th>Tags</th>
           </tr>
         </thead>
@@ -249,7 +255,7 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
   <section id="view-gantt" class="view">
     <div class="card">
       <h2>Interaktive Gantt-Zeitachse (Klick auf Balken zum Bearbeiten)</h2>
-      <div class="gantt-wrap" id="gantt-container"></div>
+      <div class="gantt-wrap" id="gantt-container" tabindex="0" role="region" aria-label="Aufgaben im Zeitverlauf"></div>
     </div>
   </section>
 
@@ -271,7 +277,7 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
 
 <!-- TASK MODAL -->
 <dialog id="dlg-task">
-  <div class="dlg-head"><h3 id="t-modal-title">Aufgabe bearbeiten</h3><button class="btn sm" onclick="document.getElementById('dlg-task').close()">✕</button></div>
+  <div class="dlg-head"><h3 id="t-modal-title">Aufgabe bearbeiten</h3><button class="btn sm" onclick="document.getElementById('dlg-task').close()" aria-label="Schließen">✕</button></div>
   <div class="dlg-body">
     <label class="field">Titel<input type="text" id="t-title"></label>
     <label class="field">Beschreibung<textarea id="t-desc" rows="3"></textarea></label>
@@ -299,12 +305,12 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
 
 <!-- IO MODAL -->
 <dialog id="dlg-io">
-  <div class="dlg-head"><h3>Export &amp; Import</h3><button class="btn sm" onclick="document.getElementById('dlg-io').close()">✕</button></div>
+  <div class="dlg-head"><h3>Export &amp; Import</h3><button class="btn sm" onclick="document.getElementById('dlg-io').close()" aria-label="Schließen">✕</button></div>
   <div class="dlg-body">
     <div style="display:flex;gap:10px;flex-wrap:wrap">
       <button class="btn primary" id="exp-json">JSON-Backup exportieren</button>
       <button class="btn" id="exp-csv">CSV-Tabelle exportieren</button>
-      <label class="btn">JSON importieren &amp; mergen<input type="file" id="imp-json" accept=".json,application/json" hidden></label>
+      <button type="button" class="btn" data-file="imp-json">JSON importieren und zusammenführen</button><input type="file" id="imp-json" accept=".json,application/json" hidden>
       <button class="btn danger" id="btn-reset-demo">Demo-Sprint laden</button>
     </div>
   </div>
@@ -312,26 +318,26 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
 
 <!-- COLLAB MODAL -->
 <dialog id="dlg-collab">
-  <div class="dlg-head"><h3>Live-Kollaboration (4-Schichten-Modell)</h3><button class="btn sm" onclick="document.getElementById('dlg-collab').close()">✕</button></div>
+  <div class="dlg-head"><h3>Live-Kollaboration (4-Schichten-Modell)</h3><button class="btn sm" onclick="document.getElementById('dlg-collab').close()" aria-label="Schließen">✕</button></div>
   <div class="dlg-body">
     <div style="display:flex;gap:8px">
-      <input type="text" id="c-room" value="SPRINT-2026" style="flex:1">
+      <input type="text" id="c-room" aria-label="Name des lokalen Raums" value="SPRINT-2026" style="flex:1">
       <button class="btn primary" id="c-join">Raum verbinden</button>
     </div>
     <div id="c-status" style="background:var(--bg);border:1px solid var(--edge);border-radius:8px;padding:9px;font-size:13px">BroadcastChannel bereit.</div>
     <div style="border-top:1px solid var(--edge);padding-top:10px">
       <strong style="font-size:13px">WebRTC DataChannel (STUN/TURN konfigurierbar)</strong>
-      <input type="text" id="c-ice" class="mono" style="width:100%;margin-top:6px" value='[{"urls":"stun:stun.l.google.com:19302"}]'>
+      <input type="text" id="c-ice" aria-label="STUN-Server für die Direktverbindung" class="mono" style="width:100%;margin-top:6px" value='[{"urls":"stun:stun.l.google.com:19302"}]'>
       <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
-        <button class="btn sm" id="rtc-offer">1. Offer (Host)</button>
-        <button class="btn sm" id="rtc-answer">2. Answer (Gast)</button>
-        <button class="btn sm" id="rtc-accept">3. Answer übernehmen</button>
+        <button class="btn sm" id="rtc-offer">1. Angebot erstellen</button>
+        <button class="btn sm" id="rtc-answer">2. Antwort erstellen</button>
+        <button class="btn sm" id="rtc-accept">3. Antwort übernehmen</button>
       </div>
       <textarea id="rtc-sdp" rows="3" class="mono" style="width:100%;margin-top:6px" placeholder="SDP hier einfügen/kopieren …"></textarea>
     </div>
     <div style="border-top:1px solid var(--edge);padding-top:10px">
       <button class="btn sm" id="btn-share-url">Komprimierten URL-Snapshot erzeugen</button>
-      <input type="text" id="share-url-out" readonly class="mono" style="width:100%;margin-top:6px">
+      <input type="text" id="share-url-out" aria-label="Freigabelink" readonly class="mono" style="width:100%;margin-top:6px">
     </div>
   </div>
 </dialog>
@@ -348,6 +354,15 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
   const iso = d => d.toISOString().slice(0, 10);
 
   function toast(msg) {
+      const dialog=document.querySelector("dialog[open]");
+      if(dialog){
+        let box=dialog.querySelector(".dialog-notice");
+        if(!box){
+          box=document.createElement("div");box.className="dialog-notice";box.setAttribute("role","status");dialog.prepend(box)
+        }
+        box.textContent=msg;clearTimeout(box._timer);box._timer=setTimeout(()=>box.remove(),4500)
+      }
+
     const el = $("#toast"); el.textContent = msg; el.classList.add("show");
     clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove("show"), 2400);
   }
@@ -559,7 +574,7 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
   function record(s){
     const total=s.tasks.reduce((n,t)=>n+Number(t.points),0),left=s.tasks.reduce((n,t)=>n+(t.status==="done"?0:Number(t.points)),0);
     const list=s.history??=[],prev=list.at(-1);
-    if(!prev||prev.total!==total||prev.left!==left)list.push({at:Date.now(),total,left})
+    if(!prev||prev.total!==total||prev.left!==left)list.push({at:Math.max(Date.now(),(prev?.at||0)+1),total,left})
   }
   function commit(fn, broadcast) {
     record(state);const prev=clone(state);fn(state);
@@ -596,7 +611,15 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
       next.columns = Array.from(cmap.values());
     }
     const msg=constraint(next);if(msg){toast(msg);return 0}
-    if (changed) { undoStack=[];redoStack=[];record(state);state=next;record(state);saveState(state); renderAll(); }
+    const history=new Map();
+    for(const entry of [...(state.history||[]),...(Array.isArray(incoming.history)?incoming.history:[])]){
+      const {at,total,left}=entry||{};
+      if(Number.isSafeInteger(at)&&at>0&&at<8640000000000000&&Number.isFinite(total)&&Number.isFinite(left)&&left>=0&&left<=total)
+        history.set([at,total,left].join("/"),{at,total,left})
+    }
+    next.history=[...history.values()].sort((a,b)=>a.at-b.at||a.total-b.total||a.left-b.left);
+    if(JSON.stringify(next.history)!==JSON.stringify(state.history||[]))changed++;
+    if (changed) { undoStack=[];redoStack=[];state=next;record(state);saveState(state); renderAll(); }
     return changed;
   }
 
@@ -630,7 +653,7 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
       return '<div class="k-col ' + (over ? "wip-over" : "") + '" data-col="' + esc(col.id) + '">' +
         '<div class="k-head"><span>' + esc(col.title) + '</span>' +
         '<span style="display:flex;gap:5px;align-items:center">' +
-          '<button class="btn sm" data-wip-col="' + esc(col.id) + '" title="WIP-Limit ändern">WIP</button>' +
+          '<button class="btn sm" data-wip-col="' + esc(col.id) + '" aria-label="WIP-Limit ändern · '+esc(col.title)+'" title="Maximale Zahl gleichzeitiger Aufgaben ändern">WIP</button>' +
           '<span class="wip-badge ' + (over ? "over" : "") + '">' + wipTxt + '</span>' +
         '</span></div>' +
         items.map(t =>
@@ -667,8 +690,10 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
         const id = e.dataTransfer.getData("text/plain");
         const newStatus = col.dataset.col;
         if (id && newStatus) {
-          commit(s => { const t = s.tasks.find(x => x.id === id); if (t) { t.status = newStatus; t.updatedAt = Date.now(); } });
-          toast("Aufgabe verschoben");
+          const current=state.tasks.find(t=>t.id===id);
+          if(!current)return toast("Aufgabe nicht gefunden");
+          if(current.status===newStatus)return;
+          if(commit(s=>{const t=s.tasks.find(t=>t.id===id);t.status=newStatus;t.updatedAt=Date.now()}))toast("Aufgabe verschoben");
         }
       });
     });
@@ -676,6 +701,7 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
 
   // ---- View 2: List ----
   function renderList() {
+    $$("[data-sort]").forEach(th=>th.setAttribute("aria-sort",th.dataset.sort===sortKey?(sortDir===1?"ascending":"descending"):"none"));
     const prioOrder = { hoch: 1, mittel: 2, niedrig: 3 };
     const tasks = getFilteredTasks().slice().sort((a, b) => {
       let va = a[sortKey], vb = b[sortKey];
@@ -687,7 +713,7 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
     $("#list-body").innerHTML = tasks.map(t =>
       '<tr>' +
         '<td><a href="#" data-edit-tid="' + esc(t.id) + '" style="color:var(--ink);font-weight:700;text-decoration:none">' + esc(t.title) + '</a></td>' +
-        '<td><select data-inline-st="' + esc(t.id) + '" style="padding:4px 7px;font-size:12.5px">' +
+        '<td><select aria-label="Status · '+esc(t.title)+'" data-inline-st="' + esc(t.id) + '" style="padding:4px 7px;font-size:12.5px">' +
           state.columns.map(c => '<option value="' + esc(c.id) + '" ' + (c.id === t.status ? "selected" : "") + '>' + esc(c.title) + '</option>').join("") +
         '</select></td>' +
         '<td><span class="pill prio-' + esc(t.priority) + '">' + esc(t.priority) + '</span></td>' +
@@ -742,14 +768,17 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
       const ex = labelW + ((new Date(t.dueDate).getTime() - minT) / dayMs + 1) * dayW;
       const bw = Math.max(18, ex - sx);
       const col = statusColors[t.status] || "#613bd6";
-      svg.push('<g class="gantt-bar" data-gid="' + esc(t.id) + '" style="cursor:pointer">');
+      svg.push('<g class="gantt-bar" role="button" tabindex="0" aria-label="Aufgabe bearbeiten · '+esc(t.title)+'" data-gid="' + esc(t.id) + '" style="cursor:pointer">');
       svg.push('<rect x="' + sx + '" y="' + (y + 8) + '" width="' + bw + '" height="22" rx="6" fill="' + col + '"/>');
       svg.push('<text x="' + (sx + 7) + '" y="' + (y + 23) + '" font-size="11" font-weight="700" fill="#fff">' + esc(t.assignee || "") + ' (' + (t.points || 0) + ' SP)</text>');
       svg.push('</g>');
     });
     svg.push('</svg>');
     $("#gantt-container").innerHTML = svg.join("");
-    $$(".gantt-bar").forEach(g => g.onclick = () => openTaskModal(g.dataset.gid));
+    $$(".gantt-bar").forEach(g=>{
+      g.onclick=()=>openTaskModal(g.dataset.gid);
+      g.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();g.onclick()}}
+    });
   }
 
   // ---- View 4: Dashboard ----
@@ -771,16 +800,22 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
     record(state);
     const remSP=totalSP-doneSP, history=state.history,w=480,h=210,pad=34;
     const max=history.reduce((m,r)=>Math.max(m,r.total),1),yScale=sp=>pad+(1-sp/max)*(h-2*pad);
-    const ptsActual=history.map((r,i)=>[pad+i*(w-2*pad)/Math.max(1,history.length-1),yScale(r.left)]);
+    const first=history[0].at,last=history.at(-1).at;
+    const time=at=>new Date(at).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"});
+    const x=r=>pad+(r.at-first)*(w-2*pad)/Math.max(1,last-first);
+    const ptsActual=history.map(r=>[x(r),yScale(r.left)]);
+    const scope=history.map(r=>x(r)+","+yScale(r.total)).join(" ");
     const poly = ptsActual.map(p => p[0] + "," + p[1]).join(" ");
     $("#burndown-svg").innerHTML =
       '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%;height:auto;display:block;font-family:system-ui,sans-serif">' +
       '<line x1="' + pad + '" y1="' + pad + '" x2="' + pad + '" y2="' + (h - pad) + '" stroke="#e5e3eb"/>' +
       '<line x1="' + pad + '" y1="' + (h - pad) + '" x2="' + (w - pad) + '" y2="' + (h - pad) + '" stroke="#e5e3eb"/>' +
-      '<line x1="' + pad + '" y1="' + yScale(totalSP) + '" x2="' + (w - pad) + '" y2="' + yScale(0) + '" stroke="#b8b3cc" stroke-dasharray="5,4" stroke-width="2"/>' +
-      '<polyline fill="none" stroke="#613bd6" stroke-width="3" points="' + poly + '"/>' +
-      ptsActual.map(p => '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="4.5" fill="#613bd6"/>').join("") +
-      '<text x="' + pad + '" y="20" font-size="11.5" fill="#666376">Ideal (gestrichelt) vs. Aktuell (' + remSP + ' SP offen)</text>' +
+      '<polyline fill="none" stroke="var(--sub)" stroke-width="2" stroke-dasharray="5,4" points="'+scope+'"/>' +
+      '<polyline fill="none" stroke="var(--brand)" stroke-width="3" points="' + poly + '"/>' +
+      ptsActual.map(([x,y],i)=>'<circle cx="'+x+'" cy="'+y+'" r="4" fill="var(--brand)"><title>'+time(history[i].at)+' · '+history[i].left+' offen</title></circle>').join("") +
+      '<g fill="var(--ink)" font-size="12"><text x="'+pad+'" y="19">Umfang (gestrichelt) und Rest ('+remSP+' Punkte offen)</text>'+
+      '<text x="2" y="'+pad+'">'+max+'</text><text x="10" y="'+(h-pad)+'">0</text>'+
+      '<text x="'+pad+'" y="'+(h-10)+'">'+time(first)+'</text><text x="'+(w-pad)+'" text-anchor="end" y="'+(h-10)+'">'+time(last)+'</text></g>'+
       '</svg>';
 
     const log=document.createElement("details");
@@ -873,10 +908,10 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
       commit(s => s.columns.push({ id: id, title: title.trim(), wipLimit: 0 }));
     }
   };
-  $("#btn-undo").onclick = () => { if (!undoStack.length) return; redoStack.push(clone(state)); const next=undoStack.pop();
+  $("#btn-undo").onclick = () => { if(!undoStack.length)return toast("Keine Änderung zum Rückgängigmachen."); redoStack.push(clone(state)); const next=undoStack.pop();
     recordChanges(state,next,["tasks"]);state=next;
     saveState(state);renderAll();collabBroadcast({type:"SYNC_BOARD",payload:state}); toast("Rückgängig"); };
-  $("#btn-redo").onclick = () => { if (!redoStack.length) return; undoStack.push(clone(state)); const next=redoStack.pop();
+  $("#btn-redo").onclick = () => { if(!redoStack.length)return toast("Keine Änderung zum Wiederholen."); undoStack.push(clone(state)); const next=redoStack.pop();
     recordChanges(state,next,["tasks"]);state=next;
     saveState(state);renderAll();collabBroadcast({type:"SYNC_BOARD",payload:state}); toast("Wiederholt"); };
   $("#btn-io").onclick = () => $("#dlg-io").showModal();
@@ -951,7 +986,7 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
       p.addEventListener("icegatheringstatechange", fn); setTimeout(res, 2500);
     });
   }
-  $("#c-join").onclick = joinRoom;
+  $("#c-join").onclick = ()=>{joinRoom();toast(bc?"Lokaler Raum aktiv.":"Lokaler Abgleich nicht verfügbar.")};
   $("#rtc-offer").onclick = async () => {
     const p = makePeer(); bindDC(p.createDataChannel("sprint"));
     await p.setLocalDescription(await p.createOffer()); await waitIce(p);
@@ -1033,8 +1068,8 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
         const registered=typeof window.toolManager?.registerTool==='function'
           ? window.toolManager.registerTool({name,naturalLanguageProperties:{...props,title:description},execute})
           : document.modelContext?.registerTool?.({name,...props,execute});
-        Promise.resolve(registered).catch(()=>console.warn('Werkzeug nicht verfügbar',name))
-      } catch {console.warn('Werkzeug nicht verfügbar',name)}
+        Promise.resolve(registered).catch(()=>toast("Browser-Werkzeug nicht verfügbar · "+name))
+      } catch {toast("Browser-Werkzeug nicht verfügbar · "+name)}
     };
     register('get_sprint_summary','Aufgaben und Spalten zählen',async(input={})=>{return {tasks:state.tasks.length,columns:state.columns.length}});
     register('create_task','Neue Aufgabe vorbereiten',async()=>{if(!confirm('WebMCP · Neue Aufgabe vorbereiten?'))return {requested:false};openTaskModal(null);return {requested:true}}, {},false);
@@ -1052,6 +1087,18 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
         else if(!el.hasAttribute('tabindex')){el.tabIndex=0;el.dataset.keyClick='';}
       }
     };
+    for(const b of document.querySelectorAll("button[data-file]")){
+      const field=document.getElementById(b.dataset.file);
+      b.onclick=()=>{field.value="";field.click()};
+      field.addEventListener("cancel",()=>b.focus())
+    }
+    const hint=e=>{
+      const b=e.target.closest?.("button[aria-label]:not([title])");
+      if(b&&b.innerText.trim().length<4)b.title=b.getAttribute("aria-label")
+    };
+    document.addEventListener("focusin",hint);
+    document.addEventListener("pointerover",hint);
+    document.addEventListener("close",e=>e.target.querySelector?.(".dialog-notice")?.remove(),true);
     prepare(document);
     new MutationObserver(rs=>{if(rs.some(r=>[...r.addedNodes].some(n=>n.nodeType===1)))prepare(document)}).observe(document.body,{subtree:true,childList:true});
     document.addEventListener('keydown',e=>{

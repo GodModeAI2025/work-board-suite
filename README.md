@@ -1,25 +1,21 @@
-# SprintBoard Suite — Projekt-, Aufgaben- & Sprint-Verwaltung
+# SprintBoard Suite
 
-**SprintBoard Suite** vereint Kanban-Board, sortierbare Aufgabenliste, interaktive Gantt-Zeitachse und Sprint-Dashboard auf einem gemeinsamen, lokalen Datenmodell — vollständig in einer einzigen HTML-Datei ohne Server, ohne Account und ohne externe Bibliotheken.
+Überfüllte Spalten und zyklische Vorgänger werden abgewiesen. Alte Projekte beginnen ohne rekonstruierte Historie.
 
-## Abgedeckte Business-Anwendungskategorien (Top 100)
-- Projekt- & Aufgabenmanagement (Kanban & Listen)
-- Agiles Sprint- & Backlog-Tracking
-- Zeitplanung & Gantt-Diagramme
-- Team-Auslastung & Fortschritts-Dashboards
+## Bedienung
 
-## Hauptfunktionen
-- **Kanban-Board mit WIP-Limits:** HTML5 Drag-and-Drop über anpassbare Spalten (*Backlog*, *In Arbeit*, *Review*, *Erledigt*), konfigurierbare WIP-Obergrenzen mit visueller Warnung, Prioritäten, Verantwortliche, Story Points und Tags.
-- **Listen-Ansicht:** Durchsuchbare, filterbare und nach Spalten sortierbare Tabelle mit direktem Statuswechsel.
-- **Gantt-Zeitachse (SVG):** Interaktive Balken-Zeitachse mit Start-/Enddaten, Heute-Markierung und Klick-Bearbeitung.
-- **Sprint-Dashboard:** KPI-Karten, SVG-Burndown-Verlauf, Statusverteilung und Team-Auslastung nach Story Points.
-- **Undo/Redo, Import/Export & Druck:** Bis zu 30 Rückgängig-Schritte, JSON-Backup mit Merge, CSV-Export (Excel-kompatibel mit UTF-8 BOM) und `@media print`.
-- **4-Schichten P2P-Kollaboration:** `BroadcastChannel` (Multi-Tab), natives WebRTC DataChannel (SDP Copy/Paste + STUN/TURN), komprimierter URL-Hash-Snapshot und JSON-Merge.
+Die Spaltenlimits gelten für Liste, Dialog und Karten. Die Zeitachse zeigt Umfang und offene Punkte zu gespeicherten Zeitpunkten. Die Liste ist per Tastatur sortierbar. Der Gantt-Balken öffnet die zugehörige Aufgabe. Die Bedienung mit Tastatur und kleinen Bildschirmen wird durch angepasste Beschriftungen und Rückmeldungen unterstützt.
 
-## In einer Minute ausprobieren
-1. `index.html` direkt im Browser öffnen.
-2. Ziehe Karten im Kanban-Board, wechsle auf *Liste*, *Gantt-Zeitachse* oder *Sprint-Dashboard*.
-3. Teste die Live-Kollaboration in einem zweiten Browser-Tab über **Kollaboration**.
+## Lokal öffnen
 
-## Datenschutz & Lizenz
-100 % lokal (`IndexedDB` + `localStorage`-Fallback), null externe Abhängigkeiten, **MIT-Lizenz** (siehe `LICENSE`).
+Die Datei `index.html` herunterladen und direkt in einem aktuellen Browser öffnen. Für den Start wird kein Server benötigt. Die Browserdaten hängen vom Profil und vom Speicherort ab. Dateistart und Website können getrennte Bestände haben. Vor einem Browserwechsel wichtige Daten separat sichern.
+
+## Zusammenarbeit
+
+Lokale Tabs und WebRTC sind getrennte Übertragungswege. Für WebRTC werden Verbindungsdaten manuell mit der Gegenstelle ausgetauscht. Je nach Netz sind ICE-Dienste erforderlich. Inhalte von Freigabelinks und Verbindungsdaten nur an die vorgesehenen Personen weitergeben. Das gemeinsame Website-Hosting bietet keine Isolation nach Unterverzeichnis.
+
+WebMCP wird abhängig von der Browserunterstützung registriert. Die Offline-Funktionen arbeiten auch ohne diese Schnittstelle.
+
+## Prüfung und Lizenz
+
+Siehe [lokale Tests](docs/TESTS.md) und [Lizenz](LICENSE).
