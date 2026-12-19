@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),pw=require('playwright'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{pathToFileURL}=require('node:url')
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'offline-test-')),src=fs.readFileSync(path.resolve(__dirname,'../index.html'),'utf8'),file=path.join(dir,'index.html'),url=pathToFileURL(file).href
 const errors=[],requests=[]
-const hooks='saveState,get state(){return state},commit,constraint,mergeBoard,attach:bindDC'
+const hooks='openTaskModal,saveState,get state(){return state},commit,constraint,mergeBoard,attach:bindDC'
 const cut=src.lastIndexOf('})();',src.indexOf('// Native Schaltflächen')-1)
 assert.ok(cut>0)
 fs.writeFileSync(file,src.slice(0,cut)+'\nwindow.testApi={'+hooks+'};\n'+src.slice(cut))
@@ -15,6 +15,10 @@ async function main(engine){
   p.on('pageerror',e=>errors.push(String(e)))
   p.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url())})
   p.on('dialog',d=>d.dismiss())
+  if(profile==='absent')await p.addInitScript(()=>{
+    Object.defineProperty(window,'toolManager',{value:undefined})
+    Object.defineProperty(document,'modelContext',{value:undefined})
+  })
   if(['draft','chrome','both'].includes(profile))await p.addInitScript(mode=>{
     // Testdoubles für die beiden Plattformprofile, niemals in der Anwendung
     window.registered=[]
@@ -35,20 +39,41 @@ async function main(engine){
  assert.ok(await p.evaluate(()=>document.querySelector('.nav').offsetHeight<210))
  await p.setViewportSize({width:1280,height:840})
  await p.keyboard.press('Tab');assert.notEqual(await p.evaluate(()=>document.activeElement.tagName),'BODY')
+ const expected={"get_sprint_summary": ["tasks", "columns"], "create_task": ["requested"]}
+ const absent=await page('absent')
+ assert.equal(await absent.evaluate(()=>!!window.toolManager||!!document.modelContext),false)
+ await absent.context().close()
  for(const profile of ['both','draft','chrome']){
   const t=await page(profile),results=await t.evaluate(async()=>{
-    let data=[]
+    const data=[]
     for(const [kind,x] of registered){
-      const schema=(kind==='draft'?x.naturalLanguageProperties:x).inputSchema
-      data.push([kind,x.name,schema.type,await x.execute({json:'{"demo":1}'})])
+      const props=kind==='draft'?x.naturalLanguageProperties:x
+      const input=x.name==='check_json'?{json:'{"private":"SYNTHETIC_1729"}'}:{}
+      const value=await x.execute(input)
+      data.push({kind,name:x.name,props:JSON.parse(JSON.stringify(props)),value})
+      if(x.name==='check_json'&&(await x.execute({json:'{'})).valid!==false)throw Error('JSON')
     }
     return data
   })
-  assert.equal(results.length,2)
-  assert.equal(new Set(results.map(r=>r[1])).size,results.length)
-  for(const [kind,name,type,result] of results){
-   assert.equal(type,'object');assert.equal(kind,profile==='chrome'?'chrome':'draft')
-   assert.ok(result&&Object.values(result).every(v=>['number','boolean'].includes(typeof v)),name)
+  assert.deepEqual(results.map(x=>x.name).sort(),Object.keys(expected).sort())
+  for(const {kind,name,props,value} of results){
+   assert.equal(kind,profile==='chrome'?'chrome':'draft')
+   assert.ok(props.description.length)
+   const {inputSchema:input,outputSchema:output}=props
+   assert.equal(input.type,'object');assert.equal(input.additionalProperties,false)
+   assert.deepEqual(input.required,name==='check_json'?['json']:[])
+   assert.deepEqual(Object.keys(input.properties),input.required)
+   assert.equal(output.type,'object');assert.equal(output.additionalProperties,false)
+   assert.deepEqual(Object.keys(output.properties).sort(),[...expected[name]].sort())
+   assert.deepEqual(output.required.sort(),[...expected[name]].sort())
+   assert.deepEqual(Object.keys(value).sort(),[...expected[name]].sort())
+   for(const key of expected[name]){
+    const flag=key==='requested'||key==='valid'
+    assert.equal(output.properties[key].type,flag?'boolean':'integer')
+    if(flag)assert.equal(value[key],key==='valid')
+    else assert.ok(Number.isSafeInteger(value[key])&&value[key]>=0)
+   }
+   assert.equal(props.annotations.readOnlyHint,!('requested' in value))
   }
   await t.context().close()
  }
@@ -93,6 +118,67 @@ async function main(engine){
   await connect()
   await guest.waitForFunction(()=>packets.length>0)
   for(const p of [host,guest])await p.evaluate(()=>peer.close())
+ }
+
+ if(engine==='chromium')for(const network of ['tabs','rtc']){
+  const host=await page(network),guest=await page(network,network==='tabs'?host.context():undefined)
+  host.removeAllListeners('dialog');host.on('dialog',d=>d.accept())
+  const connect=async()=>{
+   for(const [p,init] of [[host,true],[guest,false]])await p.evaluate(init=>{
+    const pc=window.peer=new RTCPeerConnection({iceServers:[]})
+    const attach=ch=>{window.link=ch;window.packets=[];ch.addEventListener('message',e=>packets.push(e.data));testApi.attach(ch)}
+    if(init)attach(pc.createDataChannel('offline'));else pc.ondatachannel=e=>attach(e.channel)
+    window.negotiate=async desc=>{
+     if(desc)await pc.setRemoteDescription(desc)
+     await pc.setLocalDescription(desc?await pc.createAnswer():await pc.createOffer())
+     if(pc.iceGatheringState!=='complete')await new Promise(r=>pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState==='complete')r()})
+     return pc.localDescription.toJSON()
+    }
+   },init)
+   const offer=await host.evaluate(()=>negotiate()),answer=await guest.evaluate(d=>negotiate(d),offer)
+   await host.evaluate(d=>peer.setRemoteDescription(d),answer)
+   for(const p of [host,guest])await p.waitForFunction(()=>window.link?.readyState==='open')
+  }
+  if(network==='rtc')await connect()
+  const write=(tab,id)=>tab.evaluate(id=>{
+    const fn=s=>{
+      const list=s.tasks
+      const old=list.find(x=>x.id===id)
+      const update={id,title:'Änderung '+id,updatedAt:Math.max((old?.updatedAt||0)+1,Date.now())}
+      if(old)Object.assign(old,update)
+      else list.push({...structuredClone(list[0]),...update})
+    }
+    testApi.commit(fn)
+  },id)
+  const remove=id=>host.evaluate(id=>{testApi.openTaskModal(id);document.querySelector("#t-delete").click()},id)
+  const wait=(tab,id)=>tab.waitForFunction(id=>testApi.state.tasks.some(x=>x.id===id),id)
+  const exists=(tab,id)=>tab.evaluate(id=>testApi.state.tasks.some(x=>x.id===id),id)
+  await write(host,'gone');await wait(guest,'gone')
+  const old=await guest.evaluate(()=>structuredClone(testApi.state))
+  await remove('gone');await guest.waitForTimeout(300)
+  await write(guest,'other');await wait(host,'other')
+  const bad=[await exists(host,'gone'),await exists(guest,'gone')]
+  console.log('Reproduktion',network,JSON.stringify(bad))
+  assert.deepEqual(bad,[false,false])
+  await host.evaluate(s=>testApi.mergeBoard(s),old)
+  assert.equal(await exists(host,'gone'),false)
+  if(network==='rtc'){
+   await write(host,'conflict');await wait(guest,'conflict')
+   for(const t of [host,guest])await t.evaluate(()=>peer.close())
+   await guest.waitForFunction(()=>link.readyState==='closed')
+   await remove('conflict');await write(guest,'conflict')
+   await connect()
+   await guest.waitForFunction(()=>!testApi.state.tasks.some(x=>x.id==='conflict'))
+   await guest.waitForSelector('#syncConflicts')
+   for(const t of [host,guest])await t.evaluate(()=>peer.close())
+  }
+  await host.waitForTimeout(380)
+  for(const t of [host,guest]){
+   await t.reload();await wait(t,'other');assert.equal(await exists(t,'gone'),false)
+   if(network==='rtc')assert.equal(await exists(t,'conflict'),false)
+  }
+  if(network==='rtc')await guest.waitForSelector('#syncConflicts')
+  await host.context().close();if(network==='rtc')await guest.context().close()
  }
 
  // Testdoubles for both storage backends, scoped to this temporary page.
