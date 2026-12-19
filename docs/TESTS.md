@@ -8,9 +8,15 @@
 | ID | Szenario | Erwartetes Ergebnis |
 |---|---|---|
 | F-01 | Kanban Drag-and-Drop | Karte in andere Spalte ziehen aktualisiert Status, Spaltenzähler und WIP-Anzeige. |
-| F-02 | WIP-Limit überschreiten | Spaltenkopf hebt Warnung hervor, wenn Anzahl Aufgaben > `wipLimit`. |
+| F-02 | WIP-Limit überschreiten | Der Wechsel wird abgewiesen, sobald das Limit erreicht ist. |
 | F-03 | Listen-Ansicht sortieren & filtern | Klick auf Spaltenkopf sortiert; Suche und Prioritätsfilter wirken sofort. |
 | F-04 | Gantt-Zeitachse | Balken spannen korrekt von `startDate` bis `dueDate`; Klick öffnet Aufgaben-Dialog. |
 | F-05 | Sprint-Dashboard | KPIs, Burndown-SVG und Team-Auslastung spiegeln Änderungen live wider. |
 | F-06 | Undo/Redo & Export | `↶`/`↷` stellen Zustände wieder her; JSON/CSV-Downloads sind valide. |
 | F-07 | Multi-Tab-Kollaboration | Verschieben einer Karte in Tab A bewegt sie sofort in Tab B. |
+
+## WIP-Limits und echten Sprintverlauf berücksichtigen
+
+Überfüllte Spalten und zyklische Vorgänger werden abgewiesen. Die Kurve zeigt gespeicherte Änderungen des Arbeitsumfangs in ihrer Reihenfolge. Alte Projekte beginnen ohne rekonstruierte Historie.
+
+Mit Node.js und Playwright, installierten Browsern Chromium und WebKit, node tests/verify.cjs im Projektordner ausführen. Die Prüfung verwendet eine temporäre Kopie mit lokalem Testzugriff, getrennte Browserkontexte und synthetische Daten. Die WebMCP-Profile werden durch Testdoubles bereitgestellt. Der Chromium-Test koppelt zwei isolierte Browserkontexte per WebRTC ohne externe ICE-Server. Die Prüfung ersetzt keine Abnahme auf physischen Geräten.
