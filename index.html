@@ -372,13 +372,45 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
       const v = await new Promise(res => {
         try { const r = idb.transaction("kv","readonly").objectStore("kv").get("board"); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); } catch (e) { res(null); }
       });
-      if (v) return v;
+      if(v){
+        try{
+          const backup=JSON.parse(localStorage.getItem(LS_KEY));
+          if(backup?.storedAt>(v.storedAt||0))return backup
+        }catch{}
+        return v
+      }
     }
-    try { const raw = localStorage.getItem(LS_KEY); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+    try{return JSON.parse(localStorage.getItem(LS_KEY))}catch{return null}
   }
-  function saveState(st) {
-    try { localStorage.setItem(LS_KEY, JSON.stringify(st)); } catch (e) {}
-    if (idb) try { idb.transaction("kv","readwrite").objectStore("kv").put(st, "board"); } catch (e) {}
+    let writeFailed=false;
+    function writeResult(ok){
+      writeFailed=!ok;
+      let el=document.getElementById("writeProblem");
+      if(ok){el?.remove();return true}
+      const status=document.getElementById("saveStatus");
+      if(status){status.className="pill";status.textContent="Nicht gespeichert"}
+      if(!el){
+        el=document.createElement("div");el.id="writeProblem";el.setAttribute("role","alert");
+        el.style.cssText="padding:10px 16px;background:#711c3b;color:white;overflow-wrap:anywhere";
+        el.textContent="Speichern fehlgeschlagen. Diesen Tab offen lassen und die Daten vor dem Schließen sichern.";
+        document.body.prepend(el)
+      }
+      return false
+    }
+    window.addEventListener("beforeunload",e=>{if(writeFailed){e.preventDefault();e.returnValue=""}});
+  function saveState(st){
+
+    const data={...st,storedAt:Date.now()};
+    let mirrored=false;
+    try{localStorage.setItem(LS_KEY,JSON.stringify(data));mirrored=true}catch{}
+    if(idb)try{
+      const tx=idb.transaction("kv","readwrite");
+      tx.objectStore("kv").put(data,"board");
+      tx.oncomplete=()=>writeResult(true);
+      tx.onabort=()=>writeResult(mirrored);
+      return
+    }catch{}
+    writeResult(mirrored)
   }
 
   function makeDemoState() {
@@ -766,7 +798,7 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
     };
     r.readAsText(f);
   };
-  $("#btn-reset-demo").onclick = () => { commit(() => { state = makeDemoState(); }); $("#dlg-io").close(); toast("Demo-Sprint geladen"); };
+  $("#btn-reset-demo").onclick = () => { if(!confirm("Projekt durch Beispiel ersetzen?"))return;commit(() => { state = makeDemoState(); }); $("#dlg-io").close(); toast("Demo-Sprint geladen"); };
 
   // ---- 4-Layer Collaboration ----
   let bc = null, pc = null, dc = null;
