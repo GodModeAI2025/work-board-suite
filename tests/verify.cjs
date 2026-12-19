@@ -89,6 +89,26 @@ async function main(engine){
  return [a.state.history.slice(-3).map(x=>[x.left,x.total]),full,cycle,rejected]
  }),[[[8,8],[5,8],[10,13]],false,false,0])
  await p.reload();await p.waitForFunction(()=>testApi.state.history?.at(-1).left===10)
+ await p.evaluate(()=>{
+   const dt=new DataTransfer();dt.setData('text/plain','a')
+   document.querySelector('[data-col=backlog]').dispatchEvent(new DragEvent('drop',{dataTransfer:dt,bubbles:true,cancelable:true}))
+ })
+ assert.match(await txt('#toast'),/Spalte voll/)
+ await click('[data-view=list]');await p.press('[data-sort=title] button','Enter')
+ assert.equal(await p.getAttribute('[data-sort=title]','aria-sort'),'ascending')
+ const bars=await page()
+ await bars.click('[data-view=gantt]');await bars.locator('.gantt-bar').first().press('Enter')
+ await bars.waitForSelector('#dlg-task[open]');await bars.keyboard.press('Escape')
+ await bars.click('[data-view=dashboard]')
+ assert.deepEqual(await bars.evaluate(()=>{
+   const a=testApi,last=a.state.history.at(-1),start=last.at-100000
+   a.state.history=[{at:start,total:18,left:14},last]
+   const packet={tasks:[],history:[{at:start+10000,total:16,left:11},{at:5,total:3,left:9}]}
+   a.mergeBoard(packet);const again=a.mergeBoard(packet)
+   const points=document.querySelector('#burndown-svg polyline').getAttribute('points').split(' ')
+   return [a.state.history.length,again,Math.round(parseFloat(points[1]))]
+ }),[3,0,75])
+ await bars.context().close()
 
  if(engine==='chromium'){
   const host=await page('rtc'),guest=await page('rtc')
@@ -140,6 +160,8 @@ async function main(engine){
    for(const p of [host,guest])await p.waitForFunction(()=>window.link?.readyState==='open')
   }
   if(network==='rtc')await connect()
+  await host.evaluate(()=>testApi.commit(s=>s.history.unshift({at:1555555555,total:20,left:15})))
+  await guest.waitForFunction(()=>testApi.state.history?.some(r=>r.at===1555555555))
   const write=(tab,id)=>tab.evaluate(id=>{
     const fn=s=>{
       const list=s.tasks
