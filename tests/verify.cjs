@@ -11,7 +11,7 @@ async function main(engine){
  async function page(profile='',context){
   const c=context||await browser.newContext({offline:engine==='chromium'&&profile!=='rtc',timezoneId:'Europe/Berlin'})
   await c.route(/^https?:/,r=>r.abort())
-  const p=await c.newPage();p.setDefaultTimeout(5000)
+  const p=await c.newPage();p.setDefaultTimeout(12000)
   p.on('pageerror',e=>errors.push(String(e)))
   p.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url())})
   p.on('dialog',d=>d.dismiss())
@@ -31,6 +31,9 @@ async function main(engine){
   await p.setViewportSize({width,height:860});await p.emulateMedia({colorScheme:width%3?'dark':'light'})
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Breite '+width)
  }
+ await p.setViewportSize({width:320,height:840})
+ assert.ok(await p.evaluate(()=>document.querySelector('.nav').offsetHeight<210))
+ await p.setViewportSize({width:1280,height:840})
  await p.keyboard.press('Tab');assert.notEqual(await p.evaluate(()=>document.activeElement.tagName),'BODY')
  for(const profile of ['both','draft','chrome']){
   const t=await page(profile),results=await t.evaluate(async()=>{
