@@ -14,6 +14,8 @@ Bei parallelen Wechseln in eine volle Spalte bleiben vorhandene Aufgaben vorrang
 
 Aufgaben sind als Aktionen mit Zielbezug ausgezeichnet. Eingabetaste und Leertaste öffnen die Auswahl.
 
+Beginn, Fälligkeit und die Tagesmarkierung in der Zeitachse folgen dem lokalen Datum. Der Test prüft den Jahreswechsel kurz nach Mitternacht.
+
 ## Lokal öffnen
 
 Die Datei `index.html` herunterladen und direkt in einem aktuellen Browser öffnen. Für den Start wird kein Server benötigt. Die Browserdaten hängen vom Profil und vom Speicherort ab. Dateistart und Website können getrennte Bestände haben. Vor einem Browserwechsel wichtige Daten separat sichern.

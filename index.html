@@ -354,7 +354,7 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
   const $$ = s => Array.from(document.querySelectorAll(s));
   const uid = () => "t_" + Math.random().toString(36).slice(2, 9) + "_" + Date.now().toString(36);
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
-  const iso = d => d.toISOString().slice(0, 10);
+  const iso=d=>new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10);
 
   function toast(msg) {
       const dialog=document.querySelector("dialog[open]");
@@ -788,10 +788,10 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
       const x = labelW + i * dayW;
       const dt = new Date(minT + i * dayMs);
       svg.push('<line x1="' + x + '" y1="0" x2="' + x + '" y2="' + height + '" stroke="#eceaf2"/>');
-      svg.push('<text x="' + (x + 4) + '" y="22" font-size="10.5" fill="#666376">' + dt.getDate() + '.' + (dt.getMonth()+1) + '.</text>');
+      svg.push('<text x="' + (x + 4) + '" y="22" font-size="10.5" fill="#666376">' + dt.getUTCDate() + '.' + (dt.getUTCMonth()+1) + '.</text>');
     }
     // Today line
-    const todayX = labelW + ((Date.now() - minT) / dayMs) * dayW;
+    const todayX = labelW + ((Date.parse(iso(new Date())) - minT) / dayMs + .5) * dayW;
     if (todayX >= labelW && todayX <= width) {
       svg.push('<line x1="' + todayX + '" y1="' + headH + '" x2="' + todayX + '" y2="' + height + '" stroke="#ab2450" stroke-width="2" stroke-dasharray="4,3"/>');
     }

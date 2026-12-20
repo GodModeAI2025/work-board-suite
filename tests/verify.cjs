@@ -98,6 +98,12 @@ async function main(engine){
   await host.context().close();if(network==='rtc')await guest.context().close()
  }
  const p=await page(),click=s=>p.locator(s).click(),fill=(s,v)=>p.locator(s).fill(v),val=s=>p.inputValue(s),txt=s=>p.locator(s).textContent()
+ const localDay=await page()
+ await localDay.clock.setFixedTime(new Date('2027-01-01T00:01:00+01:00'))
+ await localDay.click('#btn-new-task')
+ assert.equal(await localDay.inputValue('#t-start'),'2027-01-01')
+ assert.equal(await localDay.inputValue('#t-due'),'2027-01-05')
+ await localDay.context().close()
  const actionPage=await page()
  for(const width of [320,1366]){
   await actionPage.setViewportSize({width,height:820})
