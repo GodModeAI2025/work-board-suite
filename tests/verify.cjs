@@ -55,7 +55,8 @@ async function main(engine){
   }
   await visitor.context().close();await leader.context().close()
  }
- if(engine==='chromium')for(const network of ['rtc']){
+ if(engine==='chromium')for(const incumbent of ['t7','t3','t6']){
+  const network='rtc'
   const host=await page(network),guest=await page(network,network==='tabs'?host.context():undefined)
   const connect=async()=>{
    for(const [p,init] of [[host,true],[guest,false]])await p.evaluate(init=>{
@@ -83,18 +84,33 @@ async function main(engine){
   }
   await disconnect()
   const move=(t,id)=>t.evaluate(id=>testApi.commit(s=>{const task=s.tasks.find(x=>x.id===id);task.status='review';task.updatedAt=Date.now()}),id)
-  assert.ok(await move(host,'t6'));assert.ok(await move(guest,'t7'))
+  if(incumbent!=='t3'){
+   assert.ok(await host.evaluate(()=>testApi.commit(s=>s.tasks.find(x=>x.id==='t3').status='backlog')))
+   assert.ok(await move(host,incumbent))
+   await connect()
+   for(const t of both)await t.waitForFunction(id=>testApi.state.tasks.filter(x=>x.status==='review').map(x=>x.id).join()===id,incumbent)
+   await disconnect()
+  }
+  const candidates=['t3','t6','t7'].filter(id=>id!==incumbent)
+  const expected=[incumbent,candidates[0]].sort(),waiting=candidates[1]
+  if(incumbent==='t6')candidates.reverse()
+  assert.ok(await move(host,candidates[0]));assert.ok(await move(guest,candidates[1]))
   await host.evaluate(()=>testApi.commit(s=>s.tasks.push({...s.tasks[0],id:'separate',title:'Unabhängig',status:'backlog'})))
   await connect()
   const check=async t=>{
    await t.waitForFunction(()=>testApi.state.tasks.some(x=>x.id==='separate')&&testApi.state.tasks.some(x=>x.waitingFor==='review'))
    return t.evaluate(()=>testApi.state.tasks.filter(x=>x.status==='review').map(x=>x.id).sort())
   }
-  for(const t of both)assert.deepEqual(await check(t),['t3','t6'])
+  for(const t of both)assert.deepEqual(await check(t),expected)
   await disconnect();await connect()
-  for(const t of both)assert.deepEqual(await check(t),['t3','t6'])
+  for(const t of both)assert.deepEqual(await check(t),expected)
   await host.waitForTimeout(450);await disconnect()
-  for(const t of both){await t.reload();assert.deepEqual(await check(t),['t3','t6'])}
+  for(const t of both){await t.reload();assert.deepEqual(await check(t),expected)}
+  for(const t of both){
+   const returned=t.locator('[data-col=backlog] [data-tid='+waiting+']')
+   assert.match(await returned.innerText(),/Kein freier Platz.*Review/)
+   assert.equal(await t.evaluate(()=>testApi.constraint(testApi.state)||''),'')
+  }
   await host.context().close();if(network==='rtc')await guest.context().close()
  }
  const p=await page(),click=s=>p.locator(s).click(),fill=(s,v)=>p.locator(s).fill(v),val=s=>p.inputValue(s),txt=s=>p.locator(s).textContent()

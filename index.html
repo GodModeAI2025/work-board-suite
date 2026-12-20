@@ -626,10 +626,19 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
     // Bestehende Belegung vor neuen Wechseln, danach entscheidet die stabile Aufgaben-ID.
     const queue=next.columns.find(c=>c.id==="backlog"&&!c.wipLimit);
     if(queue){
+      // Auf beiden Seiten dieselbe bereits bekannte Belegung, auch nach einem früheren Wechsel.
+      const here=new Map(sync.ours.tasks.map(t=>[t.id,t]));
+      const there=new Map(incoming.tasks.map(t=>[t.id,t]));
+      function occupied(task){
+        const a=here.get(task.id),b=there.get(task.id);
+        if(a?.status!==task.status||b?.status!==task.status)return false;
+        const aIds=choices(a,"status").map(x=>x.id),bIds=choices(b,"status").map(x=>x.id);
+        return !aIds.length&&!bIds.length||aIds.some(id=>bIds.includes(id))
+      }
       for(const col of next.columns){
         if(!col.wipLimit||col.id==="done")continue;
         const requested=next.tasks.filter(t=>t.status===col.id);
-        const priority=t=>choices(t,"status").length?1:0;
+        const priority=t=>occupied(t)?0:1;
         requested.sort((a,b)=>priority(a)-priority(b)||(a.id<b.id?-1:1));
         for(const t of requested.slice(col.wipLimit)){
           const parents=choices(t,"status").map(x=>x.id);
@@ -694,7 +703,7 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
         items.map(t =>
           '<div class="k-card" draggable="true" role="button" aria-label="Aufgabe bearbeiten · '+esc(t.title)+'" data-tid="' + esc(t.id) + '">' +
             '<div class="k-card-title">' + esc(t.title) + '</div>' +
-            (t.waitingFor?'<p role="status">Kein freier Platz in „'+esc(state.columns.find(c=>c.id===t.waitingFor)?.title||"Zielspalte")+'“. Bestehende Aufgaben haben Vorrang, bei gleichzeitigem Wechsel zählt die Aufgaben-ID. Bitte bei freiem Platz erneut verschieben.</p>':'')+
+            (t.waitingFor?'<p role="status">Kein freier Platz in „'+esc(state.columns.find(c=>c.id===t.waitingFor)?.title||"Zielspalte")+'“. Bereits gemeinsam belegte Plätze bleiben erhalten. Bei gleichzeitigem Wechsel zählt die Aufgaben-ID. Bitte bei freiem Platz erneut verschieben.</p>':'')+
             '<div class="k-card-meta">' +
               '<span class="pill prio-' + esc(t.priority) + '">' + esc(t.priority) + '</span>' +
               '<span>' + esc(t.assignee || "—") + ' · <strong>' + (t.points || 0) + ' Punkte</strong></span>' +
