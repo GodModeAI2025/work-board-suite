@@ -622,6 +622,29 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
       incoming.columns.forEach(c => { if (!cmap.has(c.id)||(c.modified||0)>(cmap.get(c.id).modified||0)){ cmap.set(c.id, c);changed++ } });
       next.columns = Array.from(cmap.values());
     }
+    // Parallele Änderungen können getrennt gültig sein und zusammen das Limit verletzen.
+    // Bestehende Belegung vor neuen Wechseln, danach entscheidet die stabile Aufgaben-ID.
+    const queue=next.columns.find(c=>c.id==="backlog"&&!c.wipLimit);
+    if(queue){
+      for(const col of next.columns){
+        if(!col.wipLimit||col.id==="done")continue;
+        const requested=next.tasks.filter(t=>t.status===col.id);
+        const priority=t=>choices(t,"status").length?1:0;
+        requested.sort((a,b)=>priority(a)-priority(b)||(a.id<b.id?-1:1));
+        for(const t of requested.slice(col.wipLimit)){
+          const parents=choices(t,"status").map(x=>x.id);
+          const id="limit:"+JSON.stringify([col.id,t.id,parents]);
+          reconcileFields(t,{changes:[{key:"status",id,parents,value:queue.id}]});
+          t.waitingFor=col.id;changed++
+        }
+      }
+      for(const t of next.tasks){
+        const op=choices(t,"status").at(-1);
+        if(op?.id.startsWith("limit:")){
+          try{t.waitingFor=JSON.parse(op.id.slice(6))[0]}catch{}
+        }else delete t.waitingFor
+      }
+    }
     const msg=constraint(next);if(msg){toast(msg);return 0}
     const history=new Map();
     for(const entry of [...(state.history||[]),...(Array.isArray(incoming.history)?incoming.history:[])]){
@@ -671,6 +694,7 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
         items.map(t =>
           '<div class="k-card" draggable="true" data-tid="' + esc(t.id) + '">' +
             '<div class="k-card-title">' + esc(t.title) + '</div>' +
+            (t.waitingFor?'<p role="status">Kein freier Platz in „'+esc(state.columns.find(c=>c.id===t.waitingFor)?.title||"Zielspalte")+'“. Bestehende Aufgaben haben Vorrang, bei gleichzeitigem Wechsel zählt die Aufgaben-ID. Bitte bei freiem Platz erneut verschieben.</p>':'')+
             '<div class="k-card-meta">' +
               '<span class="pill prio-' + esc(t.priority) + '">' + esc(t.priority) + '</span>' +
               '<span>' + esc(t.assignee || "—") + ' · <strong>' + (t.points || 0) + ' Punkte</strong></span>' +
@@ -756,7 +780,7 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
     const labelW = 230, dayW = 34, rowH = 38, headH = 34;
     const width = labelW + totalDays * dayW;
     const height = headH + tasks.length * rowH + 14;
-    const statusColors = { backlog: "#88839e", progress: "#613bd6", review: "#9a5b00", done: "#12624e" };
+    const statusColors = { backlog: "#584e70", progress: "#613bd6", review: "#9a5b00", done: "#12624e" };
 
     const svg = ['<svg width="' + width + '" height="' + height + '" viewBox="0 0 ' + width + ' ' + height + '" xmlns="http://www.w3.org/2000/svg" style="display:block;font-family:system-ui,sans-serif">'];
     svg.push('<rect x="0" y="0" width="' + width + '" height="' + headH + '" fill="#f8f8fb"/>');
@@ -775,7 +799,7 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
     tasks.forEach((t, idx) => {
       const y = headH + idx * rowH;
       svg.push('<line x1="0" y1="' + (y + rowH) + '" x2="' + width + '" y2="' + (y + rowH) + '" stroke="#f0eef5"/>');
-      svg.push('<text x="10" y="' + (y + 23) + '" font-size="12.5" font-weight="600" fill="#221e32">' + esc(t.title.length > 28 ? t.title.slice(0, 27) + "…" : t.title) + '</text>');
+      svg.push('<text x="10" y="' + (y + 23) + '" font-size="12.5" font-weight="600" fill="var(--ink)">' + esc(t.title.length > 28 ? t.title.slice(0, 27) + "…" : t.title) + '</text>');
       const sx = labelW + ((new Date(t.startDate).getTime() - minT) / dayMs) * dayW;
       const ex = labelW + ((new Date(t.dueDate).getTime() - minT) / dayMs + 1) * dayW;
       const bw = Math.max(18, ex - sx);
@@ -1146,6 +1170,7 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
         log.push({key,id:uid(),parents:choices(base,key).map(op=>op.id),value:structuredClone(row[key]??"")})
       }
       if(log.length){
+        if(log.some(x=>x.key==="status"))delete row.waitingFor;
         row.changes=prev.changes||[];
         reconcileFields(row,{changes:log});
         row.updatedAt=Math.max(row.updatedAt||0,(prev.updatedAt||0)+1,Date.now())
@@ -1206,7 +1231,11 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
           const w = ds.writable.getWriter(); w.write(bytes); w.close();
           obj = JSON.parse(await new Response(ds.readable).text());
         } else obj = JSON.parse(new TextDecoder().decode(bytes));
-        if(!confirm("Geteiltes Board lokal zusammenführen?"))return;const n = mergeBoard(obj);
+        if(!Array.isArray(obj?.tasks))throw Error("Unvollständige Aufgabenliste");
+        if(!confirm("Geteiltes Board mit "+obj.tasks.length+" Aufgaben lokal zusammenführen?")){
+          history.replaceState(null,"",location.href.split("#")[0]);renderAll();joinRoom();return
+        }
+        const n = mergeBoard(obj);history.replaceState(null,"",location.href.split("#")[0]);
         toast("Snapshot geladen (" + n + " Aufgaben)");
       } catch (e) {}
     }
