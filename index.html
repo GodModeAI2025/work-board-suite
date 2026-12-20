@@ -51,7 +51,7 @@ button{cursor:pointer}
 .view{display:none}
 .view.active{display:block}
 .toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}
-.toolbar-group{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.toolbar-group{max-width:100%;min-width:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .card{background:var(--surface);border:1px solid var(--edge);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px}
 .card h2{margin:0 0 12px;font-size:16px}
 input[type="text"],input[type="date"],input[type="number"],input[type="search"],select,textarea{border:1px solid var(--edge);border-radius:8px;padding:7px 10px;background:var(--surface);outline:none}
@@ -84,6 +84,7 @@ th:hover{color:var(--brand)}
 tr:hover td{background:#faf9fe}
 
 /* Gantt */
+#f-assignee{max-width:100%;min-width:0}
 .gantt-wrap{overflow-x:auto;border:1px solid var(--edge);border-radius:10px;background:var(--surface)}
 
 /* Dashboard */
@@ -182,6 +183,7 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
     summary{cursor:pointer;min-height:44px;padding-block:10px}
     @media(pointer:coarse),(max-width:620px){button:not([data-fid]){min-height:44px}}
 
+  #btn-undo,#btn-redo{min-width:44px;min-height:44px;padding:8px;display:inline-grid;place-items:center}
   </style>
 </head>
 <body>
@@ -199,8 +201,8 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
     <button data-view="dashboard">Sprint-Dashboard</button>
   </nav>
   <div class="actions">
-    <button class="btn sm" id="btn-undo" title="Rückgängig">↶</button>
-    <button class="btn sm" id="btn-redo" title="Wiederholen">↷</button>
+    <button class="btn sm" id="btn-undo" title="Rückgängig" aria-label="Rückgängig"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5 3 11l6 6M4 11h9a8 8 0 0 1 8 8"/></svg></button>
+    <button class="btn sm" id="btn-redo" title="Wiederholen" aria-label="Wiederholen"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l6 6-6 6m5-6h-9a8 8 0 0 0-8 8"/></svg></button>
     <button class="btn" id="btn-io">Export / Import</button>
     <button class="btn" id="btn-collab"><span class="dot" id="collab-dot" style="background:#999"></span>Zusammenarbeiten</button>
     <button class="btn primary" id="btn-new-task">+ Aufgabe</button>
@@ -324,7 +326,7 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
       <input type="text" id="c-room" aria-label="Name des lokalen Raums" value="SPRINT-2026" style="flex:1">
       <button class="btn primary" id="c-join">Raum verbinden</button>
     </div>
-    <div id="c-status" style="background:var(--bg);border:1px solid var(--edge);border-radius:8px;padding:9px;font-size:13px">BroadcastChannel bereit.</div>
+    <div id="c-status" style="background:var(--bg);border:1px solid var(--edge);border-radius:8px;padding:9px;font-size:13px">Lokaler Raum · Tab-Kanal nicht verfügbar.</div>
     <div style="border-top:1px solid var(--edge);padding-top:10px">
       <strong style="font-size:13px">Direktverbindung über WebRTC</strong>
       <input type="text" id="c-ice" aria-label="STUN-Server für die Direktverbindung" class="mono" style="width:100%;margin-top:6px" value='[{"urls":"stun:stun.l.google.com:19302"}]'>
@@ -783,7 +785,9 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
   function renderList() {
     $$("[data-sort]").forEach(th=>th.setAttribute("aria-sort",th.dataset.sort===sortKey?(sortDir===1?"ascending":"descending"):"none"));
     const prioOrder = { hoch: 1, mittel: 2, niedrig: 3 };
+    const names=new Map(state.columns.map(c=>[c.id,c.title]));
     const tasks = getFilteredTasks().slice().sort((a, b) => {
+      if(sortKey==="status")return (names.get(a.status)||"").localeCompare(names.get(b.status)||"","de")*sortDir;
       let va = a[sortKey], vb = b[sortKey];
       if (sortKey === "priority") { va = prioOrder[va] || 9; vb = prioOrder[vb] || 9; }
       if (typeof va === "number" && typeof vb === "number") return (va - vb) * sortDir;
@@ -850,15 +854,34 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
       const col = statusColors[t.status] || "#613bd6";
       svg.push('<g class="gantt-bar" role="button" tabindex="0" aria-label="Aufgabe bearbeiten · '+esc(t.title)+'" data-gid="' + esc(t.id) + '" style="cursor:pointer">');
       svg.push('<rect x="' + sx + '" y="' + (y + 8) + '" width="' + bw + '" height="22" rx="6" fill="' + col + '"/>');
-      svg.push('<text x="' + (sx + 7) + '" y="' + (y + 23) + '" font-size="11" font-weight="700" fill="#fff">' + esc(t.assignee || "") + ' (' + (t.points || 0) + ' SP)</text>');
+      svg.push('<text x="' + (sx + 7) + '" y="' + (y + 23) + '" font-size="12.5" font-weight="700" fill="#fff">' + esc(t.assignee || "") + ' (' + (t.points || 0) + ' SP)</text>');
       svg.push('</g>');
     });
     svg.push('</svg>');
     $("#gantt-container").innerHTML = svg.join("");
+    const chart=$("#gantt-container svg");
+    let right=width;
     $$(".gantt-bar").forEach(g=>{
+      const bar=g.querySelector("rect"),label=g.querySelector("text");
+      const size=label.getComputedTextLength();
+      if(size+14>bar.width.baseVal.value){
+        const x=bar.x.baseVal.value+bar.width.baseVal.value+8;
+        label.setAttribute("x",x);
+        label.setAttribute("fill","var(--ink)");
+        label.setAttribute("stroke","var(--surface)");
+        label.setAttribute("stroke-width","4");
+        label.setAttribute("stroke-linejoin","round");
+        label.setAttribute("paint-order","stroke");
+        right=Math.max(right,Math.ceil(x+size+12));
+      }
+      g.setAttribute("aria-label",g.getAttribute("aria-label")+" · "+label.textContent);
       g.onclick=()=>openTaskModal(g.dataset.gid);
       g.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();g.onclick()}}
     });
+    if(right>width){
+      chart.setAttribute("width",right);
+      chart.setAttribute("viewBox","0 0 "+right+" "+height);
+    }
   }
 
   // ---- View 4: Dashboard ----
@@ -1050,14 +1073,14 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
     if ("BroadcastChannel" in window) {
       bc = new BroadcastChannel("sprintboard_" + room);
       bc.onmessage = e => onCollabMsg(e.data);
-      setCStatus("Verbunden mit lokalem Raum „" + room + "“ (BroadcastChannel aktiv).", true);
+      setCStatus("Lokaler Raum „" + room + "“ · Bereit für Tabs im selben Browser.", true);
       collabBroadcast({ type: "SYNC_BOARD", payload: state });
     }
   }
   function bindDC(ch) {
     dc = ch;
-    dc.onopen = () => { setCStatus("Direktverbindung aktiv", true); collabBroadcast({ type: "SYNC_BOARD", payload: state }); };
-    dc.onmessage = e => onCollabMsg(e.data);dc.onclose=()=>{if(dc===ch)setCStatus("Verbindung beendet",false)};
+    dc.onopen = () => { if(dc===ch)collabBroadcast({ type: "SYNC_BOARD", payload: state }); };
+    dc.onmessage = e => onCollabMsg(e.data);
   }
   $("#c-join").onclick = ()=>{joinRoom();toast(bc?"Lokaler Raum aktiv.":"Lokaler Abgleich nicht verfügbar.")};
     // The local room and the remote WebRTC channel have separate status indicators.
@@ -1066,8 +1089,8 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
       const create=field("rtc-offer"),respond=field("rtc-answer"),accept=field("rtc-accept");
       const outgoing=field("rtc-sdp"),incoming=field("rtc-sdp"),disconnect=field("rtcDisconnect");
       const result=field("rtcProgress"),report=message=>result.textContent=message;
-      const again="Nicht verbunden. Neues Angebot erstellen und die neuen Daten auf beiden Seiten austauschen.";
-      let slowTimer,busy=false;
+      const again="Nicht verbunden. Die Leitung erstellt ein neues Angebot. Der Gast fügt es ein und antwortet.";
+      let slowTimer,busy=false,attempt=0;
       const slow=(peer,instruction)=>{
         clearTimeout(slowTimer);
         slowTimer=setTimeout(()=>{
@@ -1077,7 +1100,6 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
       function closePeer(){
         clearTimeout(slowTimer);
         const old=pc;
-        if(old)setCStatus("Direktverbindung beendet",false);
         pc=null;
         if(dc){dc.onclose=null;dc.close();dc=null}
         old?.close();
@@ -1112,6 +1134,7 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
         if(!window.RTCPeerConnection)return report("Nicht verbunden. Dieser Browser unterstützt WebRTC hier nicht.");
         if(dc?.readyState==="open")return report("Nachrichtenkanal offen. Vor einem neuen Versuch zuerst trennen.");
         busy=true;
+        const id=++attempt;
         try{
           if(step===3){
             if(!pc||pc.signalingState!=="have-local-offer")return report("Kein ausstehendes Angebot. Als Leitung mit Schritt 1 beginnen.");
@@ -1146,19 +1169,22 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
             const timer=setTimeout(finish,3500);
             peer.addEventListener("icegatheringstatechange",check);check()
           });
-          if(pc!==peer)return;
+          if(pc!==peer||id!==attempt||dc?.readyState==="open")return;
           outgoing.value=JSON.stringify(peer.localDescription);
           const hint=guest?"Antwort bereit. An die Leitung zurückgeben und auf Schritt 3 warten.":"Angebot bereit. An den Gast geben, dann die Antwort einfügen und Schritt 3 wählen.";
           report(hint);slow(peer,hint)
         }catch(error){
+          if(id!==attempt)return;
+          clearTimeout(slowTimer);
           const message=error.message.startsWith("Bitte ")?error.message:"Verbindungsdaten oder Servereinstellungen ungültig. Bitte Eingaben prüfen und erneut versuchen.";
           report("Nicht verbunden. "+message)
-        }finally{busy=false}
+        }finally{if(id===attempt)busy=false}
       }
       create.onclick=()=>{ return exchange(1)};
       respond.onclick=()=>exchange(2);
       accept.onclick=()=>exchange(3);
       disconnect.onclick=()=>{
+        attempt++;busy=false;
         closePeer();outgoing.value=incoming.value="";
         report(again);(create.disabled?respond:create).focus()
       }

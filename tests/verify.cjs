@@ -61,8 +61,59 @@ async function main(engine){
   return p
  }
  try{
+ {
+  const ui=await page()
+  const icon=async name=>{
+   const button=ui.getByRole('button',{name,exact:true})
+   assert.equal(await button.locator('svg').getAttribute('width'),'20')
+   await button.press('Enter')
+  }
+
+  ui.removeAllListeners('dialog');ui.on('dialog',d=>d.accept('Zusage'))
+  await ui.click('[data-tid=t6]');await ui.fill('#t-due',await ui.inputValue('#t-start'))
+  await ui.fill('#t-points','12');await ui.click('#t-save')
+  const points=()=>ui.evaluate(()=>testApi.state.tasks.find(t=>t.id==='t6').points)
+  assert.equal(await points(),12)
+  await icon('Rückgängig');assert.notEqual(await points(),12)
+  await icon('Wiederholen');assert.equal(await points(),12)
+  await ui.click('#btn-add-col');await ui.click('[data-view=list]')
+  await ui.selectOption('[data-inline-st=t7]',{label:'Zusage'})
+  await ui.waitForTimeout(500);await ui.reload();await ui.waitForTimeout(300)
+  await ui.click('[data-view=list]')
+  const sort=async dir=>{
+   await ui.press('[data-sort=status] button','Enter')
+   const labels=await ui.locator('[data-inline-st]').evaluateAll(ls=>ls.map(s=>s.selectedOptions[0].textContent))
+   assert.deepEqual(labels,[...labels].sort((a,b)=>a.localeCompare(b,'de')*dir))
+   return labels
+  }
+  assert.ok((await sort(1)).includes('Zusage'));await sort(-1)
+  await ui.evaluate(()=>{
+   const c=testApi.state.columns.find(c=>c.title==='Zusage')
+   testApi.mergeBoard({tasks:[],columns:[{...c,title:'Abnahme',modified:Date.now()+1}]})
+  })
+  assert.equal((await sort(1))[0],'Abnahme');await sort(-1)
+  await ui.click('[data-view=gantt]')
+  const bar=ui.locator('[data-gid=t6]')
+  const check=async()=>{
+   const r=await bar.evaluate(g=>{
+    const b=g.querySelector('rect').getBoundingClientRect(),t=g.querySelector('text').getBoundingClientRect()
+    return [b.width,t.left-b.right,g.ownerSVGElement.getBoundingClientRect().right-t.right,
+     getComputedStyle(g.querySelector('text')).fill,getComputedStyle(g.closest('#gantt-container')).backgroundColor]
+   })
+   assert.equal(r[0],34);assert.ok(r[1]>2&&r[2]>1,JSON.stringify(r));assert.notEqual(r[3],r[4])
+  }
+  await check();await ui.setViewportSize({width:320,height:820})
+  for(const [date,scheme] of [['2024-12-01','light'],['2028-01-03','dark']]){
+   await ui.emulateMedia({colorScheme:scheme})
+   await bar.press('Enter');await ui.fill('#t-start',date);await ui.fill('#t-due',date)
+   await ui.fill('#t-assignee','Planung und Qualitätssicherung mit langer Bezeichnung')
+   await ui.click('#t-save');await check()
+   assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  }
+  await ui.context().close()
+ }
  await twoWindows(browser,url,src,fileAction)
- if(engine==='chromium'){
+ {
   const leader=await page('rtc'),visitor=await page('rtc')
 
   for(const tab of [leader,visitor]){
@@ -71,20 +122,30 @@ async function main(engine){
    assert.match(await tab.textContent('#rtcProgress'),/Nicht verbunden/)
    assert.ok(await tab.isDisabled('#rtcDisconnect'))
   }
+  const local=async tab=>assert.match(await tab.innerText("#c-status"),/^Lokaler Raum/)
+  for(const tab of [leader,visitor])await local(tab)
   await visitor.fill('#rtc-sdp','{}');await visitor.click('#rtc-answer')
   await visitor.waitForFunction(()=>document.querySelector('#rtcProgress').textContent.includes('vollständige Angebot'))
   for(let i=0;i<2;i++){
    await leader.click('#rtc-offer');await leader.waitForFunction(()=>document.querySelector('#rtcProgress').textContent.startsWith('Angebot bereit'))
    await visitor.fill('#rtc-sdp',await leader.inputValue('#rtc-sdp'))
    await visitor.click('#rtc-answer');await visitor.waitForFunction(()=>document.querySelector('#rtcProgress').textContent.startsWith('Antwort bereit'))
+   for(const tab of [leader,visitor])await local(tab)
    await leader.fill('#rtc-sdp',await visitor.inputValue('#rtc-sdp'));await leader.click('#rtc-accept')
+   await leader.waitForFunction(()=>/aufgebaut|Nachrichtenkanal offen/.test(document.querySelector('#rtcProgress').innerText))
    for(const tab of [leader,visitor]){
-    await tab.waitForFunction(()=>document.querySelector('#rtcProgress').textContent.startsWith('Nachrichtenkanal offen'))
+    await local(tab)
+    if(engine==='chromium')await tab.waitForFunction(()=>document.querySelector('#rtcProgress').textContent.startsWith('Nachrichtenkanal offen'))
     assert.equal(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true)
    }
    await leader.click('#rtcDisconnect')
-   for(const tab of [leader,visitor])await tab.waitForFunction(()=>document.querySelector('#rtcProgress').textContent.startsWith('Nicht verbunden'))
+   if(engine==='webkit'&&await visitor.isEnabled('#rtcDisconnect'))await visitor.click('#rtcDisconnect')
+   for(const tab of [leader,visitor]){
+    await tab.waitForFunction(()=>document.querySelector('#rtcProgress').textContent.startsWith('Nicht verbunden'))
+    await local(tab)
+   }
   }
+  console.log('Lokaler Raum und zwei Verbindungsversuche OK')
   await visitor.context().close();await leader.context().close()
  }
  if(engine==='chromium')for(const incumbent of ['t7','t3','t6']){

@@ -92,3 +92,11 @@ Der Dialog erklärt das Aufgabenlimit einschließlich null. Vor dem Erstellen de
 ## Gespeicherte Aufgaben auch bei getrennten Tabkanälen anzeigen
 
 Der Abgleich berücksichtigt den gemeinsamen lokalen Aufgabenbestand. Die Prüfung kontrolliert die neu angelegte Karte im zweiten Fenster und im JSON-Export. Beide Browser öffnen die App direkt als Datei und an einem vollständig lokal abgefangenen gemeinsamen HTTPS-Ursprung.
+
+## Lokaler Raum und Direktverbindung
+
+Der lokale Raum behält seine eigene Anzeige. Zwei getrennte Browserkontexte tauschen zweimal Angebot und Antwort ohne externe ICE-Server aus. Geprüft werden beide Anzeigen bei Antwort, Übernahme, Abbruch und erneutem Aufbau. Chromium muss den echten Nachrichtenkanal öffnen. In WebKit belegt diese Probe den Signalaustausch und den manuellen Abbruch, keine erfolgreiche Datenübertragung.
+
+### Status und kurze Gantt-Balken
+
+Eine eigene Spalte „Zusage“ wird angelegt, belegt und erneut geöffnet. Der Test vergleicht die Sortierung der angezeigten Bezeichnungen in beiden Richtungen, auch nach Umbenennung über den Abgleich. Bei Eintagesaufgaben werden Balkenbreite und Textposition am Anfang und Ende des Zeitraums in beiden Farbschemata gemessen. Die Tastatur öffnet den kurzen Balken auch bei 320 Pixel Breite und langer Zuständigkeit. Rückgängig und Wiederholen ändern die Punkte über die beschrifteten SVG-Pfeile.
