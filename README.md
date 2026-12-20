@@ -34,7 +34,20 @@ Die Datei `index.html` herunterladen und direkt in einem aktuellen Browser öffn
 
 Lokale Tabs und WebRTC sind getrennte Übertragungswege. Für WebRTC werden Verbindungsdaten manuell mit der Gegenstelle ausgetauscht. Je nach Netz sind ICE-Dienste erforderlich. Inhalte von Freigabelinks und Verbindungsdaten nur an die vorgesehenen Personen weitergeben. Das gemeinsame Website-Hosting bietet keine Isolation nach Unterverzeichnis.
 
-WebMCP wird abhängig von der Browserunterstützung registriert. Die Offline-Funktionen arbeiten auch ohne diese Schnittstelle.
+## WebMCP nutzen
+
+Wähle oben **WebMCP**. Dort siehst du, ob dein Browser die Werkzeuge dieser App registriert hat. WebMCP ist eine experimentelle Schnittstelle für KI-Assistenten. Die App funktioniert auch ohne sie.
+
+1. Öffne diese Seite in einem Browser mit WebMCP und nutze einen kompatiblen Assistenten für den aktuellen Tab.
+2. Wähle **Beispiel kopieren**, schließe die Hilfe und füge den Text beim Assistenten ein. Je nach Anbieter können Anfragen und Ergebnisse verarbeitet werden.
+3. Falls **Hier testen** angezeigt wird, kannst du die Leseabfrage direkt im Browser ohne KI-Assistenten ausführen. Die Schaltfläche ruft nur das registrierte Werkzeug dieser Seite auf.
+
+- **Aufgaben und Spalten zählen** (`get_sprint_summary`) – „Wie viele Aufgaben und Spalten hat das gesamte Board?“ Das Werkzeug zählt alle Aufgaben und Spalten. Titel, Beschreibungen und Namen sind nicht enthalten.
+- **Aufgabe vorbereiten** (`create_task`) – „Öffne das Formular für eine neue Aufgabe.“ Erst nach deiner Bestätigung öffnet sich das Formular. Du trägst die Angaben ein und speicherst die Aufgabe selbst.
+
+[WebMCP in Chrome testen](https://developer.chrome.com/docs/ai/webmcp?hl=de#local_webmcp) · [WebMCP-Spezifikation](https://webmachinelearning.github.io/webmcp/)
+
+Mit Node.js und Playwright prüft `node tests/webmcp-help.cjs` die Hilfe in Chromium und WebKit. Der Test simuliert die WebMCP-Schnittstellen und die Zwischenablage.
 
 ## Prüfung und Lizenz
 
