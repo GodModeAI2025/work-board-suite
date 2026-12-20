@@ -84,3 +84,7 @@ Mit Node.js und Playwright, installierten Browsern Chromium und WebKit, node tes
 ## Bereits belegte Plätze bei parallelen Aufgabenwechseln erhalten
 
 Vor einem gleichzeitigen Wechsel zählt die auf beiden Seiten bekannte Belegung. Die übrigen Plätze werden nach Aufgaben-ID vergeben. Prüfungen mit gewechselter Ausgangskarte, umgekehrten Rollen, unabhängiger Ergänzung und erneuter Verbindung.
+
+## Aufgabenlimit und Inhalt des Freigabelinks erläutern
+
+Der Dialog erklärt das Aufgabenlimit einschließlich null. Vor dem Erstellen der Kopie steht, welche Daten der Link enthält. Der Test prüft den erzeugten Link und den Dialog.

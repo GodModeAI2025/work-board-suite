@@ -339,7 +339,8 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
         <button type="button" class="btn sm" id="rtcDisconnect" disabled>Direktverbindung beenden</button>
     </div>
     <div style="border-top:1px solid var(--edge);padding-top:10px">
-      <button class="btn sm" id="btn-share-url">Komprimierten URL-Snapshot erzeugen</button>
+      <p id="share-scope">Der Link enthält eine Kopie des gesamten Boards mit allen Aufgaben, Personen, Spalten, Limits und Verlauf. Alle mit diesem Link können die Daten lesen. Spätere Änderungen werden nicht übernommen.</p>
+      <button class="btn sm" id="btn-share-url" aria-describedby="share-scope">Link mit Kopie aller Aufgaben erstellen</button>
       <input type="text" id="share-url-out" aria-label="Freigabelink" readonly class="mono" style="width:100%;margin-top:6px">
     </div>
   </div>
@@ -720,8 +721,10 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
     $$("[data-wip-col]").forEach(b => b.onclick = () => {
       const col = state.columns.find(c => c.id === b.dataset.wipCol);
       if (!col) return;
-      const val = prompt("WIP-Limit für „" + col.title + "“ (0 = kein Limit):", String(col.wipLimit || 0));
-      if (val !== null) commit(s => { const c = s.columns.find(x => x.id === col.id); if(c)c.modified=Date.now();if (c) c.wipLimit = Math.max(0, Number(val) || 0); });
+      const val=prompt("Aufgabenlimit für „"+col.title+"“ festlegen. 0 bedeutet unbegrenzt.",String(col.wipLimit||0));
+      if(val===null)return;
+      if(!/^\d+$/.test(val.trim())||!Number.isSafeInteger(Number(val)))return toast("Eine ganze Zahl ab 0 eingeben.");
+      commit(s=>{const c=s.columns.find(x=>x.id===col.id);if(c){c.modified=Date.now();c.wipLimit=Number(val)}});
     });
     $$(".k-card").forEach(card => {
       card.onclick = () => openTaskModal(card.dataset.tid);
@@ -839,7 +842,7 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
       { l: "Aufgaben gesamt", v: all.length },
       { l: "Story Points erledigt", v: doneSP + " / " + totalSP },
       { l: "Sprint-Fortschritt", v: pct + " %" },
-      { l: "WIP-Warnungen", v: wipAlerts }
+      { l: "Warnungen zum Aufgabenlimit", v: wipAlerts }
     ].map(k => '<div class="kpi"><div class="label">' + k.l + '</div><div class="val">' + k.v + '</div></div>').join("");
 
     record(state);
@@ -1245,7 +1248,7 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
           history.replaceState(null,"",location.href.split("#")[0]);renderAll();joinRoom();return
         }
         const n = mergeBoard(obj);history.replaceState(null,"",location.href.split("#")[0]);
-        toast("Snapshot geladen (" + n + " Aufgaben)");
+        toast("Kopie zusammengeführt · "+n+(n===1?" Änderung":" Änderungen"));
       } catch (e) {}
     }
     renderAll();
