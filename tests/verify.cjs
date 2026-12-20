@@ -55,6 +55,48 @@ async function main(engine){
   }
   await visitor.context().close();await leader.context().close()
  }
+ if(engine==='chromium')for(const network of ['rtc']){
+  const host=await page(network),guest=await page(network,network==='tabs'?host.context():undefined)
+  const connect=async()=>{
+   for(const [p,init] of [[host,true],[guest,false]])await p.evaluate(init=>{
+    const pc=window.peer=new RTCPeerConnection({iceServers:[]})
+    const attach=ch=>{window.link=ch;window.packets=[];ch.addEventListener('message',e=>packets.push(e.data));testApi.attach(ch)}
+    if(init)attach(pc.createDataChannel('offline'));else pc.ondatachannel=e=>attach(e.channel)
+    window.negotiate=async desc=>{
+     if(desc)await pc.setRemoteDescription(desc)
+     await pc.setLocalDescription(desc?await pc.createAnswer():await pc.createOffer())
+     if(pc.iceGatheringState!=='complete')await new Promise(r=>pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState==='complete')r()})
+     return pc.localDescription.toJSON()
+    }
+   },init)
+   const offer=await host.evaluate(()=>negotiate()),answer=await guest.evaluate(d=>negotiate(d),offer)
+   await host.evaluate(d=>peer.setRemoteDescription(d),answer)
+   for(const p of [host,guest])await p.waitForFunction(()=>window.link?.readyState==='open')
+  }
+  const both=[host,guest]
+  if(network==='rtc'){await connect();await guest.waitForFunction(()=>packets.length)}
+  const disconnect=async()=>{
+   if(network==='rtc'){
+    for(const t of both)await t.evaluate(()=>peer.close())
+    await guest.waitForFunction(()=>link.readyState==='closed')
+   }
+  }
+  await disconnect()
+  const move=(t,id)=>t.evaluate(id=>testApi.commit(s=>{const task=s.tasks.find(x=>x.id===id);task.status='review';task.updatedAt=Date.now()}),id)
+  assert.ok(await move(host,'t6'));assert.ok(await move(guest,'t7'))
+  await host.evaluate(()=>testApi.commit(s=>s.tasks.push({...s.tasks[0],id:'separate',title:'Unabhängig',status:'backlog'})))
+  await connect()
+  const check=async t=>{
+   await t.waitForFunction(()=>testApi.state.tasks.some(x=>x.id==='separate')&&testApi.state.tasks.some(x=>x.waitingFor==='review'))
+   return t.evaluate(()=>testApi.state.tasks.filter(x=>x.status==='review').map(x=>x.id).sort())
+  }
+  for(const t of both)assert.deepEqual(await check(t),['t3','t6'])
+  await disconnect();await connect()
+  for(const t of both)assert.deepEqual(await check(t),['t3','t6'])
+  await host.waitForTimeout(450);await disconnect()
+  for(const t of both){await t.reload();assert.deepEqual(await check(t),['t3','t6'])}
+  await host.context().close();if(network==='rtc')await guest.context().close()
+ }
  const p=await page(),click=s=>p.locator(s).click(),fill=(s,v)=>p.locator(s).fill(v),val=s=>p.inputValue(s),txt=s=>p.locator(s).textContent()
  for(const width of [320,390,768,1280]){
   await p.setViewportSize({width,height:860});await p.emulateMedia({colorScheme:width%3?'dark':'light'})

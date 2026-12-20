@@ -10,6 +10,8 @@ Die Liste benennt die Punkte und ihre Sortierung. Die Eingabetaste sortiert die 
 
 Der Aufgabendialog erhält parallele Änderungen, prüft das Aufgabenlimit und kennzeichnet widersprüchliche Fassungen.
 
+Bei parallelen Wechseln in eine volle Spalte bleiben vorhandene Aufgaben vorrangig. Bei gleichzeitigen Anfragen entscheidet die Aufgaben-ID. Die zusätzliche Karte bleibt mit Hinweis im unbegrenzten Backlog. Fehlt diese Ausweichmöglichkeit, bleibt die Limitprüfung aktiv. Gantt-Titel folgen dem Farbschema.
+
 ## Lokal öffnen
 
 Die Datei `index.html` herunterladen und direkt in einem aktuellen Browser öffnen. Für den Start wird kein Server benötigt. Die Browserdaten hängen vom Profil und vom Speicherort ab. Dateistart und Website können getrennte Bestände haben. Vor einem Browserwechsel wichtige Daten separat sichern.
