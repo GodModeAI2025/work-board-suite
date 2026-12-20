@@ -68,3 +68,9 @@ Mit Node.js und Playwright, installierten Browsern Chromium und WebKit, node tes
 Bei parallelen Wechseln in eine volle Spalte bleiben vorhandene Aufgaben vorrangig. Bei gleichzeitigen Anfragen entscheidet die Aufgaben-ID. Die zusätzliche Karte bleibt mit Hinweis im unbegrenzten Backlog. Fehlt diese Ausweichmöglichkeit, bleibt die Limitprüfung aktiv. Gantt-Titel folgen dem Farbschema.
 
 Mit Node.js und Playwright, installierten Browsern Chromium und WebKit, node tests/verify.cjs im Projektordner ausführen. Die Prüfung verwendet eine temporäre Kopie mit lokalem Testzugriff, getrennte Browserkontexte und synthetische Daten. Die WebMCP-Profile werden durch Testdoubles bereitgestellt. Der Chromium-Test koppelt zwei isolierte Browserkontexte per WebRTC ohne externe ICE-Server. Die Prüfung ersetzt keine Abnahme auf physischen Geräten.
+
+## Aufgaben per Tastatur öffnen
+
+Aufgaben sind als Aktionen mit Zielbezug ausgezeichnet. Eingabetaste und Leertaste öffnen die Auswahl.
+
+Mit Node.js und Playwright, installierten Browsern Chromium und WebKit, node tests/verify.cjs im Projektordner ausführen. Die Prüfung verwendet eine temporäre Kopie mit lokalem Testzugriff, getrennte Browserkontexte und synthetische Daten. Die WebMCP-Profile werden durch Testdoubles bereitgestellt. Der Chromium-Test koppelt zwei isolierte Browserkontexte per WebRTC ohne externe ICE-Server. Die Prüfung ersetzt keine Abnahme auf physischen Geräten.

@@ -692,7 +692,7 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
           '<span class="wip-badge ' + (over ? "over" : "") + '">' + wipTxt + '</span>' +
         '</span></div>' +
         items.map(t =>
-          '<div class="k-card" draggable="true" data-tid="' + esc(t.id) + '">' +
+          '<div class="k-card" draggable="true" role="button" aria-label="Aufgabe bearbeiten · '+esc(t.title)+'" data-tid="' + esc(t.id) + '">' +
             '<div class="k-card-title">' + esc(t.title) + '</div>' +
             (t.waitingFor?'<p role="status">Kein freier Platz in „'+esc(state.columns.find(c=>c.id===t.waitingFor)?.title||"Zielspalte")+'“. Bestehende Aufgaben haben Vorrang, bei gleichzeitigem Wechsel zählt die Aufgaben-ID. Bitte bei freiem Platz erneut verschieben.</p>':'')+
             '<div class="k-card-meta">' +
@@ -1292,11 +1292,11 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
     prepare(document);
     new MutationObserver(rs=>{if(rs.some(r=>[...r.addedNodes].some(n=>n.nodeType===1)))prepare(document)}).observe(document.body,{subtree:true,childList:true});
     document.addEventListener('keydown',e=>{
-      if(e.target.matches('[data-key-click]')&&['Enter',' '].includes(e.key)){e.preventDefault();e.target.click()}
+      if(!e.repeat&&!e.defaultPrevented&&e.target.matches('[data-key-click]')&&['Enter',' '].includes(e.key)){e.preventDefault();e.target.click()}
     });
     let last;
     document.addEventListener('click',e=>{if(!e.target.closest('dialog')) last=e.target.closest('button,[tabindex]')},true);
-    document.addEventListener('close',e=>{if(!document.querySelector('dialog[open]')&&last?.isConnected)last.focus()},true);
+    document.addEventListener('close',e=>{if(!document.querySelector('dialog[open]')&&last?.isConnected&&document.activeElement===document.body)last.focus()},true);
   })();
 </script>
 </body>
