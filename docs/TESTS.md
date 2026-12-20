@@ -88,3 +88,7 @@ Vor einem gleichzeitigen Wechsel zählt die auf beiden Seiten bekannte Belegung.
 ## Aufgabenlimit und Inhalt des Freigabelinks erläutern
 
 Der Dialog erklärt das Aufgabenlimit einschließlich null. Vor dem Erstellen der Kopie steht, welche Daten der Link enthält. Der Test prüft den erzeugten Link und den Dialog.
+
+## Gespeicherte Aufgaben auch bei getrennten Tabkanälen anzeigen
+
+Der Abgleich berücksichtigt den gemeinsamen lokalen Aufgabenbestand. Die Prüfung kontrolliert die neu angelegte Karte im zweiten Fenster und im JSON-Export. Beide Browser öffnen die App direkt als Datei und an einem vollständig lokal abgefangenen gemeinsamen HTTPS-Ursprung.

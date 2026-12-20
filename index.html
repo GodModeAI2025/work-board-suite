@@ -385,8 +385,39 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
       } catch (e) { res(null); }
     });
   }
+  let fileRoom="";
+    // Manche Browser teilen bei file: den lokalen Speicher ohne Kanalzustellung.
+    // Es wird nur eine Änderungskennung abgelegt, keine zweite Kopie des Bestands.
+    const fileKey="work-board-suite:change:"+location.pathname;
+    const fileTab=Math.random().toString(36).slice(2);
+    let readActive=false,lastRead="";
+    function announceFile(){
+      if(location.protocol!=="file:"||(false))return;
+      try{localStorage.setItem(fileKey+":"+(fileRoom),fileTab+":"+Date.now()+":"+Math.random())}catch{}
+    }
+    async function readFileChanges(){
+      if(location.protocol!=="file:"||readActive||(false))return;
+      const key=fileKey+":"+(fileRoom);
+      let marker;
+      try{marker=localStorage.getItem(key)}catch{return}
+      if(!marker||marker===lastRead||marker.startsWith(fileTab+":"))return;
+      readActive=true;
+      try{
+        const applied=await (async()=>{
+          const current=await loadState();
+          if(current&&key===fileKey+":"+fileRoom)mergeBoard(current,false);
+        })();
+        if(applied!==false)lastRead=marker
+      }catch{lastRead=marker;toast("Lokalen Stand beim nächsten Öffnen prüfen.")}finally{readActive=false}
+    }
+    function watchFile(){
+      if(location.protocol!=="file:"||(false))return;
+      window.addEventListener("focus",readFileChanges);
+      document.addEventListener("visibilitychange",()=>{if(!document.hidden)readFileChanges()});
+      setInterval(()=>{if(!document.hidden)readFileChanges()},800)
+    }
   async function loadState() {
-    idb = await openDB();
+    idb ||= await openDB();
     if (idb) {
       const v = await new Promise(res => {
         try { const r = idb.transaction("kv","readonly").objectStore("kv").get("board"); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); } catch (e) { res(null); }
@@ -518,7 +549,8 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
     const mirror=value=>{
       try{localStorage.setItem(LS_KEY,JSON.stringify(value));return true}catch{return false}
     };
-    if(!idb){writeResult(mirror(st));return}
+    const complete=ok=>{writeResult(ok);if(ok)announceFile()};
+    if(!idb){complete(mirror(st));return}
     let snapshot;
     try{
       const tx=idb.transaction("kv","readwrite"),store=tx.objectStore("kv");
@@ -528,9 +560,9 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
         snapshot=structuredClone({...state,writer:writerId,storedAt:Math.max(Date.now(),(latest?.storedAt||0)+1)});
         store.put(snapshot,"board")
       };
-      tx.oncomplete=()=>{mirror(snapshot);writeResult(true)};
-      tx.onabort=()=>writeResult(mirror(st))
-    }catch{writeResult(mirror(st))}
+      tx.oncomplete=()=>{mirror(snapshot);complete(true)};
+      tx.onabort=()=>complete(mirror(st))
+    }catch{complete(mirror(st))}
   }
 
   function makeDemoState() {
@@ -1014,6 +1046,7 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
   function joinRoom() {
     if (bc) bc.close();
     const room = ($("#c-room").value || "SPRINT").trim();
+    fileRoom=room;
     if ("BroadcastChannel" in window) {
       bc = new BroadcastChannel("sprintboard_" + room);
       bc.onmessage = e => onCollabMsg(e.data);
@@ -1228,6 +1261,7 @@ dialog::backdrop{background:rgba(34,30,50,.38);backdrop-filter:blur(3px)}
   }
 
   (async function init() {
+    watchFile();
     const loaded = await loadState();
     if (loaded && Array.isArray(loaded.tasks)) state = loaded;
     if (location.hash.startsWith("#board=")) {
